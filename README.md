@@ -2,9 +2,9 @@
 
 Persistent memory for Claude Code. It remembers what you did in past sessions, finds code without dumping whole files into context, hands bulk work to other agent CLIs, and keeps track of what you left unfinished. One plugin, no config files to edit.
 
-![The map: a vault of past sessions rendered as a black hole](docs/media/map-hero.jpg)
+![The map: sessions as stars around a black hole](docs/media/map-overview.jpg)
 
-<sub>Every image here comes from a sample vault of nine made-up sessions (`examples/`), not real work history.</sub>
+<sub>The map screenshots are from a real vault. The terminal and viewer shots use a made-up sample vault (`examples/`).</sub>
 
 ## Install
 
@@ -57,15 +57,15 @@ Unresolved "Open:" lines from past sessions are tracked, closed automatically wh
 
 ## The map
 
-The vault is plain markdown with wikilinks, so any map or notes tool can read it. The screenshots here were made with the map generator from [this MIT project](https://github.com/williamwasen/second-brain-black-hole), run on the sample vault (`node scripts/import-markdown.mjs <vault>`). It is separate and not bundled.
+The vault is plain markdown with wikilinks, so any map or notes tool can read it. These shots use the map from [this MIT project](https://github.com/williamwasen/second-brain-black-hole), which is separate and not bundled.
 
-![Flythrough: zooming into the map](docs/media/map-flythrough.gif)
+![Zoomed in: note titles around the black hole](docs/media/map-zoom.jpg)
 
-<sub>[Full-quality video (mp4)](docs/media/map-flythrough.mp4). Each frame is a real render with the page clock stepped by hand, because this machine has no GPU path for headless capture. The live map runs in real time.</sub>
-
-| Overview | Home dashboard |
+| Home dashboard | Stats side panel |
 |---|---|
-| ![](docs/media/map-overview.jpg) | ![](docs/media/map-home.jpg) |
+| ![](docs/media/map-home.jpg) | ![](docs/media/map-you.jpg) |
+
+![Opening a note from the Pages panel](docs/media/map-pages.jpg)
 
 ## The local viewer
 
