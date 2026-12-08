@@ -1,0 +1,10 @@
+{
+  "name": "blackhole-brain",
+  "version": "0.1.0",
+  "description": "All-in-one second brain for the agent: memory recall, code lookup, delegation, open-item tracking, token guards. Backed by brain-sync.",
+  "author": {
+    "name": "petkebtw"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/petkebtw/blackhole-brain"
+}

@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""delegate: send a bounded task to another agent CLI and print only its final answer.
+
+The other agent reads the files itself, so their contents never enter Claude's context.
+
+  delegate.py deepseek "TASK"   opencode, free DeepSeek model: bulk search, summaries, boilerplate, first-pass review
+  delegate.py codex "TASK"      codex exec: second opinion, code review, isolated edits (add --write)
+  delegate.py agy "TASK"        Antigravity CLI: research and long-context reading (read-only is by prompt only)
+  Options: --cwd DIR  --write (allow edits; default is read-only)  --max-chars N (default 2500)  --timeout SEC (default 300)
+Task text goes to a third-party service: never include secrets.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+
+DEEPSEEK_MODEL = os.environ.get('BRAIN_DEEPSEEK_MODEL', 'opencode/deepseek-v4.1-flash-free')
+READONLY = 'Read-only task: do not modify, create or delete any file. Answer concisely: findings first, file:line references, no preamble.\n\n'
+CONCISE = 'Answer concisely: result first, file:line references, no preamble.\n\n'
+
+
+def run(cmd: list[str], cwd: str, timeout: int) -> tuple[int, str, str]:
+    try:
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout, p.stderr
+    except subprocess.TimeoutExpired:
+        return 124, '', f'timed out after {timeout}s'
+    except FileNotFoundError as e:
+        return 127, '', str(e)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('agent', choices=['deepseek', 'codex', 'agy'])
+    ap.add_argument('task')
+    ap.add_argument('--cwd', default=os.getcwd())
+    ap.add_argument('--write', action='store_true')
+    ap.add_argument('--max-chars', type=int, default=2500)
+    ap.add_argument('--timeout', type=int, default=300)
+    a = ap.parse_args()
+    prompt = (CONCISE if a.write else READONLY) + a.task
+    if a.agent == 'codex':
+        with tempfile.NamedTemporaryFile('r', suffix='.txt') as out:
+            code, stdout, err = run(['codex', 'exec', '--skip-git-repo-check', '--ephemeral', '-C', a.cwd,
+                                     '-s', 'workspace-write' if a.write else 'read-only', '-o', out.name, prompt], a.cwd, a.timeout)
+            text = out.read().strip() or stdout.strip()
+    elif a.agent == 'deepseek':
+        code, stdout, err = run(['opencode', 'run', '-m', DEEPSEEK_MODEL] + (['--auto'] if a.write else []) + [prompt], a.cwd, a.timeout)
+        text = stdout.strip()
+    else:
+        code, stdout, err = run(['agy', '-p', prompt] + (['--mode', 'accept-edits'] if a.write else []), a.cwd, a.timeout)
+        text = stdout.strip()
+    if code != 0 and not text:
+        sys.exit(f'{a.agent} failed ({code}): {err.strip()[-300:]}')
+    if len(text) > a.max_chars:
+        text = text[:a.max_chars].rsplit('\n', 1)[0] + f'\n…[cut at {a.max_chars} chars; ask a narrower question]'
+    print(text)
+
+
+if __name__ == '__main__':
+    main()
