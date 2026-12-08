@@ -7,8 +7,8 @@
 <img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?style=flat-square">
 <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-brightgreen?style=flat-square">
 
-**Persistent memory for Claude Code.**
-It remembers past sessions, finds code without dumping whole files, hands bulk work to other agent CLIs, and tracks what you left unfinished.
+**Claude Code forgets everything when a session ends. This gives it a memory.**
+It writes a note after every session, brings back the relevant ones when you start the next, and keeps a list of what you left unfinished.
 
 [**Install**](#quick-start) &nbsp;·&nbsp; [What you get](#what-you-get) &nbsp;·&nbsp; [Map](#the-map) &nbsp;·&nbsp; [Viewer](#the-local-viewer) &nbsp;·&nbsp; [Privacy](#cost-and-privacy) &nbsp;·&nbsp; [Config](#configuration)
 
@@ -18,13 +18,16 @@ It remembers past sessions, finds code without dumping whole files, hands bulk w
 
 </div>
 
-| | |
+## Why
+
+| Without it | With it |
 |---|---|
-| **Remember** | Each session ends with a short markdown note: what happened, what was decided, what is still open. The next session gets only the digests that match, about 250 tokens at start. |
-| **Find** | `where` returns `file:line symbol`, so the agent reads 40 lines, not a whole file. |
-| **Delegate** | `delegate` sends searches, log summaries and boilerplate to another agent CLI and returns only the answer. |
-| **Track** | Unresolved "Open:" lines are tracked, closed when later work resolves them, and shown on a board. |
-| **Local** | Plain markdown vault, no network calls from the plugin, no dependencies beyond Python stdlib. |
+| "Where did we leave off on the auth rewrite?" You re-explain it from scratch. | The session opens with the project's recent work, decisions and open items already in view. |
+| You fixed this exact error last month and don't remember how. | A pre-flight hook surfaces past errors for that file before you edit it. |
+| Half-finished tasks vanish between sessions. | Open items are tracked, closed when later work resolves them, and shown on a board. |
+| You can't see what happened across projects. | A map and a local viewer show every session, searchable. |
+
+Everything is a plain markdown vault on your machine. No account, no cloud, no dependencies beyond Python.
 
 ## Quick start
 
