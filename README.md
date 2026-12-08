@@ -99,7 +99,7 @@ Type these in Claude Code:
 
 <p align="center"><img src="docs/media/terminal.png" alt="The tools running in the terminal" width="800"></p>
 
-**🗺️ The map.** Your vault is plain markdown with links, so any notes or map tool can read it. These shots use the map from [this MIT project](https://github.com/williamwasen/second-brain-black-hole), which is separate and not included.
+**🗺️ The map.** Your vault is plain markdown with links, so any notes or map tool can read it. These shots use the map from [this MIT project](https://github.com/williamwasen/second-brain-black-hole). Its source and Obsidian plugin are included in [`obsidian-map/`](obsidian-map/), with extra features added on top.
 
 <p align="center"><img src="docs/media/map-zoom.jpg" alt="Zoomed in: note titles around the black hole" width="800"></p>
 
