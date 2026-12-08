@@ -48,12 +48,17 @@ export function shortDate(ms) {
   return new Date(ms).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
 }
 
-// A style sheet that lives inside the feature's own layer, so it leaves with it.
+// Feature CSS goes in as a constructed style sheet (no <style> element). One copy per document, however often a feature starts.
+const SHEETS = new WeakMap();
 export function addStyle(api, css) {
-  const style = api.doc.createElement('style');
-  style.textContent = css;
-  api.layer.append(style);
-  return style;
+  const doc = api.doc;
+  let seen = SHEETS.get(doc);
+  if (!seen) SHEETS.set(doc, seen = new Set());
+  if (seen.has(css)) return;
+  seen.add(css);
+  const sheet = new api.win.CSSStyleSheet();
+  sheet.replaceSync(css);
+  doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
 }
 
 // Shared caption look: quiet, glassy, like the map's own labels.

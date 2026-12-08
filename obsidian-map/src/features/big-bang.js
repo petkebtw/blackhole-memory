@@ -45,6 +45,8 @@ export default {
     addStyle(api, `
       .c-bang { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); text-align: center; ${CAPTION_CSS}
         transition: opacity .6s; opacity: 0; }
+      .c-bang { transition: opacity .6s; }
+      .c-bang.is-fading { opacity: 0; }
       .c-bang b { display: block; font-weight: 500; font-size: 13px; color: #fff; letter-spacing: .02em; }
       .c-bang i { display: block; margin: 7px auto 0; width: 160px; height: 1px; background: rgba(255,255,255,.14); overflow: hidden; font-style: normal; }
       .c-bang i::after { content: ''; display: block; height: 100%; background: linear-gradient(90deg, rgba(150,190,255,.2), #fff);
@@ -72,7 +74,7 @@ export default {
         clock += Math.min(dt, .05);
         if (clock > END || (skipAt !== null && clock > skipAt + SKIP)) {
           done = true;
-          ticker.style.opacity = '0';
+          ticker.classList.add('is-fading');
           api.win.setTimeout(() => ticker.remove(), 800);
           return true;
         }

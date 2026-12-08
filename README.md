@@ -77,6 +77,7 @@ The 3D black-hole map also ships as an Obsidian plugin and a standalone one-file
 ```bash
 cd obsidian-map && npm install
 npm run build:plugin   # main.js + styles.css for Obsidian
+npm run install:local -- /path/to/vault   # build and copy into a vault, no store review needed
 npm run import -- <notes-folder>   # one-file HTML map
 ```
 

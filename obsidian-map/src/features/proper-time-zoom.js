@@ -39,7 +39,9 @@ export default {
       .c-ptz-chip em { font-style: normal; color: rgba(255, 255, 255, .5); margin-left: 6px; }`);
     const chip = api.doc.createElement('div');
     chip.className = 'c-ptz-chip';
-    chip.innerHTML = 'Proper time: distance is age<em>T to leave</em>';
+    const em = api.doc.createElement('em');
+    em.textContent = 'T to leave';
+    chip.append('Proper time: distance is age', em);
     api.layer.append(chip);
     let rings = [];
     function buildRings() {

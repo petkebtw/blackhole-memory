@@ -54,7 +54,7 @@ function createEngine(api) {
   // Feature layers sit below the map's pointer canvas, so a clickable control has to live on the container itself.
   api.container.append(button);
   const paint = () => {
-    button.innerHTML = engine.on ? ICON_ON : ICON_OFF;
+    button.replaceChildren(doc.importNode(new api.win.DOMParser().parseFromString((engine.on ? ICON_ON : ICON_OFF).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '), 'image/svg+xml').documentElement, true));
     button.setAttribute('aria-pressed', String(engine.on));
     button.setAttribute('aria-label', engine.on ? 'Turn map sound off' : 'Turn map sound on');
     button.title = engine.on ? 'Sound on' : 'Sound off';
