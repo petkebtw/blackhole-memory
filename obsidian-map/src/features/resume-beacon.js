@@ -49,7 +49,7 @@ export default {
       open = beacon;
       for (const b of beacons) b.tag.classList.toggle('is-on', b === beacon);
       const {s, items, project} = beacon;
-      const command = `cd ${cdPart(s.f.cwd || '~')} && claude --resume ${s.f.session}`;
+      const command = `cd ${cdPart(s.f.cwd || '~')} && claude --resume ${/^[0-9a-f-]{8,64}$/i.test(String(s.f.session)) ? s.f.session : "''"}`;
       card = el(api, 'div', 'sbd sbd-card');
       const title = String(api.nodes[s.i].title).replace(/^Record:\s*/i, '');
       const head = el(api, 'h4', '', title);
