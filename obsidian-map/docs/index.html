@@ -1,0 +1,2542 @@
+<!doctype html>
+<html lang="en" class="sbbh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;">
+<title>Second Brain · 3D map</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #050505;
+  --panel: #101010ed;
+  --line: #ffffff16;
+  --text: #e8e8e8;
+  --muted: #929292;
+  --accent: #c8eee1;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+main { position: fixed; inset: 0; }
+header { position: absolute; inset: 26px 30px auto; z-index: 2; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+h1 { margin: 0; font-size: 11px; font-weight: 500; letter-spacing: .24em; text-transform: uppercase; color: #c0c0c0; }
+header button { pointer-events: auto; }
+#overview { width: auto; height: 34px; padding: 0 11px; border-radius: 20px; font-size: 12px; }
+h2 { margin: 9px 0 12px; font-size: 22px; font-weight: 500; line-height: 1.25; letter-spacing: -.035em; overflow-wrap: anywhere; }
+p { margin: 0; }
+.eyebrow { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.stage { position: absolute; inset: 0; z-index: 0; }
+/* Cursor: thin white crosshair everywhere (1 css px lines, small gap, center dot; 1x and 2x images, crosshair fallback) */
+.sbbh input, .sbbh textarea, .sbbh [contenteditable] { cursor: text; }
+.toolbar { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 3px; padding: 5px; background: #131313d9; border: 1px solid var(--line); border-radius: 30px; backdrop-filter: blur(16px); }
+button, select, a { font: inherit; }
+button { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0; background: transparent; color: #ababab; border: 0; border-radius: 50%; }
+button:hover { background: #ffffff0d; color: #fff; }
+:focus-visible { outline: 1px solid #d4e7df; outline-offset: 4px; }
+#browse { width: auto; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 20px; background: #111111b0; font-size: 12px; }
+aside { position: absolute; z-index: 3; top: 78px; right: 30px; width: min(310px, calc(100% - 40px)); max-height: calc(100% - 170px); overflow: auto; padding: 21px; background: var(--panel); border: 1px solid var(--line); border-radius: 15px; backdrop-filter: blur(22px); box-shadow: 0 20px 70px #0008; }
+.panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 12px; }
+label { color: var(--muted); font-size: 12px; }
+#close-panel { width: 28px; height: 28px; }
+select { width: 100%; padding: 9px; border-radius: 7px; border: 1px solid #ffffff20; background: #181818; color: var(--text); font-size: 13px; }
+#detail { padding-top: 21px; }
+#path { display: none; }
+a { color: var(--accent); font-size: 13px; text-underline-offset: 4px; }
+h3 { margin: 23px 0 7px; font-size: 11px; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+#neighbors { list-style: none; margin: 0; padding: 0; }
+#neighbors button { display: block; width: 100%; height: auto; min-height: 34px; text-align: left; padding: 8px 0; border-radius: 0; border-bottom: 1px solid #ffffff0a; font-size: 13px; color: #d0d0d0; }
+#neighbors button:hover { background: transparent; color: var(--accent); }
+aside.reading { width: min(460px, calc(100% - 40px)); }
+/* The stage is wider than the window on the left, so it can slide left while a
+   page is open and keep the selected page clear of the reading panel. */
+:root { --reading-shift: 245px; }
+.stage { left: calc(-2 * var(--reading-shift)); transform: translateX(var(--reading-shift)); transition: transform 1.1s cubic-bezier(.45, 0, .2, 1); }
+body.reading .stage { transform: none; }
+@media (max-width: 900px) { :root { --reading-shift: 0px; } }
+@media (prefers-reduced-motion: reduce) { .stage { transition: none; } }
+#search { width: 100%; margin-bottom: 8px; padding: 9px 11px; border-radius: 7px; border: 1px solid #ffffff20; background: #181818; color: var(--text); font: inherit; font-size: 13px; }
+#search::placeholder { color: #7a7a7a; }
+#results { list-style: none; margin: 0 0 8px; padding: 0; max-height: 260px; overflow: auto; }
+#results button { display: block; width: 100%; height: auto; padding: 7px 8px; text-align: left; border-radius: 7px; color: #d6d6d6; font-size: 13px; }
+#results button:hover, #results button.current { background: #ffffff10; color: #fff; }
+#results small { display: block; color: var(--muted); font-size: 11px; }
+#results .empty { padding: 7px 8px; color: var(--muted); font-size: 12px; }
+.new-tag { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #c8a96a; color: #120e09; font-size: 10px; font-weight: 600; }
+#meta { color: var(--muted); font-size: 12px; margin: -4px 0 12px; }
+.doc { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.6; color: #d6d6d6; overflow-wrap: anywhere; }
+.doc h2, .doc h3, .doc h4, .doc h5, .doc h6 { margin: 20px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #f0f0f0; }
+.doc p, .doc ul, .doc ol, .doc blockquote, .doc pre, .doc .table { margin: 0 0 10px; }
+.doc ul, .doc ol { padding-left: 18px; }
+.doc li { margin-bottom: 4px; }
+.doc blockquote { padding-left: 11px; border-left: 2px solid #c8a96a; color: #e6dcc6; }
+.doc code { font: 12px ui-monospace, monospace; padding: 1px 4px; border-radius: 4px; background: #ffffff12; }
+.doc pre { padding: 9px; border-radius: 7px; background: #ffffff0d; overflow: auto; }
+.doc pre code { padding: 0; background: none; }
+.doc .table { overflow-x: auto; }
+.doc table { border-collapse: collapse; font-size: 12px; }
+.doc th, .doc td { padding: 5px 8px; border-bottom: 1px solid #ffffff14; text-align: left; vertical-align: top; }
+.doc a { font-size: inherit; }
+@media (max-width: 540px) {
+  header { inset: 18px 20px auto; }
+  aside { top: 66px; right: 20px; max-height: calc(100% - 155px); }
+  select { font-size: 16px; }
+  .toolbar button { width: 42px; height: 42px; }
+}
+#home-nav {position:absolute;left:50%;transform:translateX(-50%);width:auto;padding:0 14px;font-size:12px;background:#10101090;border:1px solid #ffffff16;}
+#home-panel {left:30px;right:auto;width:min(320px,calc(100% - 60px));background:#101010ef;}
+#home-search {width:100%;border:1px solid #ffffff24;background:#080808;color:#f5f5f5;padding:12px;border-radius:9px;font:inherit;outline-offset:3px;}
+#home-results button,#home-recent button {display:block;width:100%;height:auto;text-align:left;padding:11px 8px;border-radius:7px;color:#ddd;font-size:12px;}
+#home-results small,#home-recent small {display:block;color:#999;font-size:10px;margin-top:3px;}
+.home-empty {font-size:12px;color:#999;padding:12px 0;}
+
+/* Native SF Pro typography, shared by the dashboard and scene navigation. */
+#home-panel {width:min(760px,calc(100% - 60px));padding:28px;background:#0b101bf5;border-color:#a5b9d51c;border-radius:20px;}
+#home-panel h2 {font-size:28px;letter-spacing:-.045em;margin:0;}
+#home-panel .panel-top {margin-bottom:22px;}
+#home-search {background:#ffffff05;border-color:#ffffff18;border-radius:12px;padding:15px 16px;font-size:14px;}
+.home-columns {display:grid;grid-template-columns:1fr 1fr;gap:28px;}
+#home-panel h3 {text-transform:none;letter-spacing:-.015em;font-size:13px;font-weight:500;color:#b8c3d4;margin:26px 0 12px;}
+#home-results {max-height:56vh;overflow:auto;}
+#home-panel section button,#home-results button {display:block;width:100%;height:auto;text-align:left;padding:13px 10px;border-radius:9px;color:#edf1f9;font-size:13px;line-height:1.5;}
+#home-panel small {display:block;color:#8390a6;font-size:11px;margin-top:4px;}
+#home-panel .snippet {color:#b1bdd0;font-size:12px;line-height:1.5;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+#home-panel button:hover {background:#b5c9ff0b;}
+@media(max-width:720px){.home-columns{grid-template-columns:1fr;gap:0;}#home-panel{padding:20px;}}
+
+/* ---- UI refresh: calm glass cards on deep navy, one soft accent (reference: dark dashboard) ---- */
+:root {
+  --bg: #04050a;
+  --surface: rgba(12, 16, 30, .76);
+  --card: rgba(255, 255, 255, .035);
+  --card-hover: rgba(255, 255, 255, .065);
+  --border: rgba(165, 185, 255, .12);
+  --border-strong: rgba(165, 185, 255, .24);
+  --text: #eceff8;
+  --text-2: #c6ccdc;
+  --muted: #8993aa;
+  --accent: #8b9bff;
+  --accent-2: #b79cff;
+  --accent-soft: rgba(139, 155, 255, .14);
+  --ring: rgba(139, 155, 255, .30);
+  --panel: var(--surface);
+  --line: var(--border);
+}
+body { -webkit-font-smoothing: antialiased; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .12); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .2); }
+
+/* top bar */
+header { inset: 22px 28px auto; }
+h1#brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; letter-spacing: -.01em; text-transform: none; color: var(--text); }
+h1#brand::before { content: ''; width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 0 20px rgba(139, 155, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .28); }
+header button, #home-nav, #browse, #overview { height: 36px; padding: 0 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 500; letter-spacing: -.01em; backdrop-filter: blur(18px) saturate(140%); transition: background .15s, border-color .15s, color .15s; }
+header button:hover, #home-nav:hover, #browse:hover, #overview:hover { background: rgba(255, 255, 255, .07); border-color: var(--border-strong); color: #fff; }
+#browse[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--ring); color: #fff; }
+
+/* scene labels */
+
+/* bottom controls */
+.toolbar { gap: 2px; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 10px 40px rgba(0, 0, 0, .45); }
+.toolbar button { width: 36px; height: 36px; color: var(--muted); font-size: 15px; transition: background .15s, color .15s; }
+.toolbar button:hover { background: var(--card-hover); color: #fff; }
+.toolbar button[aria-pressed="false"] { color: var(--accent); }
+
+/* panels */
+aside { top: 84px; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; backdrop-filter: blur(28px) saturate(150%); box-shadow: 0 24px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05); }
+.panel-top { margin-bottom: 16px; }
+label[for="pages"] { color: var(--text); font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+#close-panel, #close-home { width: 30px; height: 30px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-size: 16px; line-height: 1; }
+#close-panel:hover, #close-home:hover { background: var(--card-hover); color: #fff; }
+
+/* fields */
+#search, #home-search, select { width: 100%; height: 42px; margin-bottom: 10px; padding: 0 14px 0 40px; border: 1px solid var(--border); border-radius: 12px; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238993aa' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px center; color: var(--text); font-size: 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
+#search::placeholder, #home-search::placeholder { color: var(--muted); }
+#search:focus, #home-search:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+select { -webkit-appearance: none; appearance: none; padding-left: 14px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238993aa' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-position: right 14px center; }
+#home-search { height: 48px; margin-bottom: 0; font-size: 15px; }
+
+/* result and list rows */
+#results button, #home-results button, #home-panel section button { display: block; width: 100%; height: auto; padding: 11px 12px; text-align: left; border: 1px solid transparent; border-radius: 12px; color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.45; letter-spacing: -.005em; }
+#results button:hover, #results button.current, #home-results button:hover, #home-panel section button:hover { background: var(--card-hover); border-color: var(--border); color: #fff; }
+#results small, #home-panel small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 400; }
+#home-panel .snippet { color: var(--text-2); font-size: 12px; font-weight: 400; }
+
+/* Home */
+#home-panel { width: min(820px, calc(100% - 60px)); padding: 30px; border-radius: 22px; background: var(--surface); border-color: var(--border); }
+#home-panel h2 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.035em; }
+#home-panel .panel-top { margin-bottom: 20px; }
+#home-results { margin-top: 14px; }
+.home-columns { gap: 16px; margin-top: 20px; align-items: start; }
+#home-feed section { padding: 18px 10px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 18px; }
+#home-panel h3 { margin: 0 0 10px 12px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* reading */
+#category { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+#title { margin: 12px 0 8px; font-size: 24px; font-weight: 600; letter-spacing: -.035em; line-height: 1.2; }
+#meta { margin: 0 0 14px; color: var(--muted); font-size: 12px; }
+#open-page { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 9px; color: var(--text-2); font-size: 12px; font-weight: 500; text-decoration: none; transition: background .15s, color .15s; }
+#open-page:hover { background: var(--card-hover); color: #fff; }
+.doc { margin-top: 20px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.7; color: var(--text-2); }
+.doc h2, .doc h3, .doc h4, .doc h5, .doc h6 { margin: 22px 0 8px; color: var(--text); font-size: 13px; font-weight: 600; }
+.doc a { color: #a9b5ff; text-decoration: underline; text-decoration-color: rgba(169, 181, 255, .35); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.doc a:hover { text-decoration-color: #a9b5ff; }
+.doc blockquote { border-left: 2px solid var(--accent); color: var(--text-2); }
+.doc code, .doc pre { background: rgba(255, 255, 255, .06); }
+.doc pre { border: 1px solid var(--border); border-radius: 10px; }
+#panel h3 { margin: 24px 0 8px; }
+#neighbors button { padding: 10px 4px; border-bottom: 1px solid var(--border); color: var(--text-2); font-weight: 400; }
+#neighbors button:hover { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+/* ---- Monochrome pass: dark gray glass, white accents (reference: vault graph video) ---- */
+:root {
+  --bg: #030303;
+  --surface: rgba(17, 17, 19, .80);
+  --card: rgba(255, 255, 255, .035);
+  --card-hover: rgba(255, 255, 255, .07);
+  --border: rgba(255, 255, 255, .09);
+  --border-strong: rgba(255, 255, 255, .2);
+  --text: #ededed;
+  --text-2: #bdbdbd;
+  --muted: #8b8b8b;
+  --accent: #e9e9e9;
+  --accent-2: #9a9a9a;
+  --accent-soft: rgba(255, 255, 255, .08);
+  --ring: rgba(255, 255, 255, .22);
+}
+h1#brand::before { display: none; }
+.doc a { color: #e4e4e4; text-decoration-color: rgba(255, 255, 255, .3); }
+.doc a:hover { text-decoration-color: #fff; }
+.doc .idea-focus { background: rgba(255, 255, 255, .1); box-shadow: 0 0 0 6px rgba(255, 255, 255, .1); border-radius: 4px; transition: background .6s, box-shadow .6s; }
+/* group labels: plain text like the reference, name over a quiet count */
+
+/* ---- Home: centered dark glass dashboard ---- */
+#home-panel { left: 50%; right: auto; transform: translateX(-50%); top: 84px; width: min(1100px, calc(100% - 64px)); max-height: calc(100% - 170px); padding: 28px; border-radius: 22px; background: rgba(13, 13, 15, .74); border-color: rgba(255, 255, 255, .09); backdrop-filter: blur(22px) saturate(110%); box-shadow: 0 30px 90px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .05); }
+#home-panel h3 { margin: 0 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#home-feed section h3 { margin-left: 12px; }
+#home-dash { margin-top: 20px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.kpi { padding: 16px 18px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; }
+.kpi b { display: block; font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; color: #f2f2f2; font-variant-numeric: tabular-nums; }
+.kpi span { display: block; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+.kpi small { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.dash-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 12px; margin-top: 12px; }
+.chart-card { padding: 16px 16px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; min-width: 0; }
+.chart svg { display: block; width: 100%; height: 210px; overflow: visible; }
+.chart .bar { fill: url(#bar-fill); }
+.chart .bar:hover, .chart .hit:hover + .bar { fill: #ffffff; }
+.chart .grid { stroke: rgba(255, 255, 255, .07); stroke-width: 1; }
+.chart text { fill: var(--muted); font-size: 10px; font-family: inherit; }
+.bar-list { display: flex; flex-direction: column; gap: 2px; }
+#home-panel .bar-list button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; width: 100%; height: auto; padding: 6px 8px; text-align: left; border: 1px solid transparent; border-radius: 10px; color: var(--text); font-size: 12px; font-weight: 500; }
+#home-panel .bar-list button:hover { background: var(--card-hover); border-color: var(--border); }
+.bar-list .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bar-list .value { color: var(--text-2); font-variant-numeric: tabular-nums; font-weight: 400; }
+.bar-list .track { display: block; grid-column: 1 / -1; height: 6px; border-radius: 0 4px 4px 0; background: rgba(255, 255, 255, .05); overflow: hidden; }
+.bar-list .fill { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #cfcfcf; }
+.bar-list button:hover .fill { background: #fff; }
+#chart-tip { position: absolute; z-index: 5; padding: 6px 10px; border-radius: 8px; background: rgba(28, 28, 30, .96); border: 1px solid rgba(255, 255, 255, .14); color: #efefef; font-size: 12px; pointer-events: none; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+#chart-tip small { display: block; color: var(--muted); font-size: 11px; }
+.home-columns { margin-top: 12px; }
+#home-results { margin-top: 12px; }
+@media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } .dash-grid { grid-template-columns: 1fr; } }
+
+/* ---- Home color pass: charcoal cards with orange, mint and sky accents (reference: analytics dashboard) ---- */
+#home-panel { --c-pages: #ff7a1a; --c-ideas: #14e89a; --c-links: #2f8cff; --c-updates: #a855ff; --ring: rgba(255, 255, 255, .16); background: rgba(20, 20, 23, .8); }
+#home-panel #home-search:focus { border-color: rgba(255, 255, 255, .42); box-shadow: 0 0 0 3px var(--ring); }
+.home-date { margin-left: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid var(--border); color: var(--text-2); font-size: 11px; font-weight: 500; letter-spacing: 0; vertical-align: middle; }
+#home-panel .kpi { position: relative; overflow: hidden; border-left: 2px solid var(--kpi); background: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, .015)); }
+.kpi .chip { font-style: normal; position: absolute; top: 14px; right: 14px; padding: 2px 7px; border-radius: 6px; font-size: 10px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--kpi) 24%, transparent); border: 1px solid color-mix(in srgb, var(--kpi) 40%, transparent); }
+.kpi .spark { display: flex; align-items: flex-end; gap: 3px; height: 30px; margin-top: 12px; }
+.kpi .spark i { flex: 1; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--kpi); }
+#home-panel .chart-card h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; text-transform: none; color: var(--text); }
+#home-panel .chart-card .sub { margin: 2px 0 12px; font-size: 12px; color: var(--muted); }
+.chart-card { background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .015)); }
+#chart-groups { --bar: var(--c-ideas); }
+#chart-connected { --bar: var(--c-links); }
+.bar-list .fill { background: var(--bar, #cfcfcf); }
+.bar-list button:hover .fill { background: var(--bar, #fff); filter: brightness(1.2); }
+.chart .bar:hover, .chart .hit:hover + .bar { fill: url(#bar-hover); }
+
+/* ---- Subtle heading: owner and live frame rate under the app name ---- */
+#brand-block { pointer-events: none; }
+#brand-sub { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11px; font-weight: 400; letter-spacing: .01em; color: #7d7d7d; }
+#brand-sub .dot { color: #4d4d4d; }
+#fps { font-variant-numeric: tabular-nums; min-width: 42px; }
+#fps.slow { color: #c98a4a; }
+/* ---- Home colors: one vivid hue per meaning (pages orange, ideas green, links blue, updates violet) ---- */
+#home-panel .kpi .spark i { background: linear-gradient(180deg, color-mix(in srgb, var(--kpi) 88%, #fff), var(--kpi) 60%); box-shadow: 0 0 12px color-mix(in srgb, var(--kpi) 45%, transparent); }
+#home-panel .kpi { border-left-width: 3px; }
+#home-panel .kpi b { color: #fff; }
+.kpi .chip { color: color-mix(in srgb, var(--kpi) 55%, #fff); background: color-mix(in srgb, var(--kpi) 18%, transparent); border-color: color-mix(in srgb, var(--kpi) 45%, transparent); }
+.bar-list .fill { background: linear-gradient(90deg, var(--bar) 55%, color-mix(in srgb, var(--bar) 82%, #fff)); box-shadow: 0 0 12px color-mix(in srgb, var(--bar) 40%, transparent); }
+.bar-list button:hover .fill { filter: brightness(1.25); }
+#home-panel .chart-card h3 { display: flex; align-items: center; gap: 8px; }
+#home-panel .chart-card h3::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--card); box-shadow: 0 0 8px var(--card); }
+#home-panel .chart-card:nth-child(1) { --card: var(--c-updates); }
+#home-panel .chart-card:nth-child(2) { --card: var(--c-ideas); }
+#home-panel .chart-card:nth-child(3) { --card: var(--c-links); }
+.chart .bar { filter: drop-shadow(0 0 6px rgba(176, 114, 255, .35)); }
+
+/* ---- Home opening: cards rise in, numbers roll up, bars shoot up from the bottom and slide out from the left ---- */
+@keyframes home-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@keyframes home-grow-up { 0% { transform: scaleY(0); } 70% { transform: scaleY(1.06); } 100% { transform: scaleY(1); } }
+@keyframes home-grow-right { 0% { transform: scaleX(0); } 72% { transform: scaleX(1.03); } 100% { transform: scaleX(1); } }
+@keyframes home-fade { from { opacity: 0; } }
+#home-panel.intro .kpi { animation: home-rise .55s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+#home-panel.intro .kpi .spark i { transform-origin: 50% 100%; animation: home-grow-up .55s cubic-bezier(.25, .9, .3, 1) both; animation-delay: calc(180ms + var(--i, 0) * 70ms + var(--j, 0) * 45ms); }
+#home-panel.intro .chart-card, #home-panel.intro #home-feed section { animation: home-rise .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: 260ms; }
+#home-panel.intro .chart-card:nth-child(2) { animation-delay: 330ms; }
+#home-panel.intro .chart-card:nth-child(3) { animation-delay: 400ms; }
+#home-panel.intro #home-feed section { animation-delay: 480ms; }
+#home-panel.intro #home-feed section + section { animation-delay: 540ms; }
+#home-panel.intro .chart .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: home-grow-up .6s cubic-bezier(.25, .9, .3, 1) both; animation-delay: calc(420ms + var(--j, 0) * 16ms); }
+#home-panel.intro .chart .grid, #home-panel.intro .chart text { animation: home-fade .6s ease both; animation-delay: 320ms; }
+#home-panel.intro .bar-list .fill { transform-origin: 0 50%; animation: home-grow-right .75s cubic-bezier(.25, .9, .3, 1) both; animation-delay: calc(460ms + var(--j, 0) * 60ms); }
+@media (prefers-reduced-motion: reduce) { #home-panel.intro * { animation: none !important; } }
+/* The black-hole map's own styles. Everything is scoped under .sbbh (set by createBlackHole on its container). */
+.sbbh { --sbbh-text: #ededed; --sbbh-border: rgba(255, 255, 255, .09); --sbbh-accent-soft: rgba(255, 255, 255, .08); --sbbh-ring: rgba(255, 255, 255, .22); }
+/* the map's accessible label: read by screen readers, never shown */
+.sbbh .sbbh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* base for the map's buttons, so host-page button styles don't leak in */
+.sbbh .sbbh-hub, .sbbh .sbbh-core { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; background: transparent; color: #ababab; border: 0; box-shadow: none; font: inherit; }
+.sbbh .sbbh-core:hover { color: #fff; }
+.sbbh .sbbh-hubs { position: absolute; inset: 0; pointer-events: none; }
+.sbbh .sbbh-hub { position: absolute; width: 44px; height: 44px; transform: translate(-50%, -50%); pointer-events: auto; overflow: visible; color: #fff; }
+.sbbh .sbbh-hub:hover { color: #fff; background: transparent; }
+.sbbh .sbbh-hub-dot { position: relative; width: 26px; height: 26px; background: radial-gradient(circle, #fff 0%, #fffffff0 4%, #ffffffa0 10%, #ffffff48 22%, #ffffff14 43%, transparent 70%); filter: brightness(1.8) drop-shadow(0 0 6px #ffffffb0); flex-shrink: 0; transition: scale .16s; }
+.sbbh .sbbh-hub-dot::before, .sbbh .sbbh-hub-dot::after { content: ''; position: absolute; top: 50%; left: 50%; width: 36px; height: 1px; border-radius: 100%; background: linear-gradient(90deg, transparent, #ffffff75 25%, #fff 45% 55%, #ffffff75 75%, transparent); transform: translate(-50%, -50%); }
+.sbbh .sbbh-hub-dot::after { width: 32px; transform: translate(-50%, -50%) rotate(90deg); }
+.sbbh .sbbh-hub:hover .sbbh-hub-dot, .sbbh .sbbh-hub:focus-visible .sbbh-hub-dot { scale: 1.18; }
+.sbbh .sbbh-lensed .sbbh-hub { width: var(--hub-hit, 44px); height: var(--hub-hit, 44px); }
+.sbbh .sbbh-lensed .sbbh-hub-dot { width: var(--shadow-size, 24px); height: var(--shadow-size, 24px); background: transparent; box-shadow: none; border: 1px solid transparent; }
+.sbbh .sbbh-lensed .sbbh-hub-dot::before, .sbbh .sbbh-lensed .sbbh-hub-dot::after { display: none; }
+.sbbh .sbbh-lensed .sbbh-hub:hover .sbbh-hub-dot, .sbbh .sbbh-lensed .sbbh-hub:focus-visible .sbbh-hub-dot { border-color: #ffffff65; scale: 1.04; }
+.sbbh .sbbh-lensed .sbbh-hub-name { top: var(--hub-label-y, 44px); }
+.sbbh .sbbh-hub-name { position: absolute; top: 41px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 2px 7px; border-radius: 12px; color: #f1f1f1; background: #080808d9; font-size: 11px; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .sbbh .sbbh-hub-dot{ transition: none; } }
+.sbbh { --sb-cursor: -webkit-image-set(url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAT0lEQVR42mNgGAWUgTwkPDAO+A8Eow4YdcCoA0YdMKAOGOiScPhWLIQwviggxxxEgiIE0C3DJUaiOYMjBEbBaIto1AGjDhh1wKgDRmaLCAAfZ8AdGpI3cgAAAABJRU5ErkJggg==) 1x, url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAhklEQVR42u3ZQQqAIBBA0Tmx99/VxqUhKSoy74O7FvYgqSlCks5UPhaAVABPDQAAAAAAAAAAAAAAAAAAAAAAAEAWgDATzAsg6a7DaXaNHoK79gOg+YIyW+/G/l63cD8APAIAJMnnMAAjMQAAAAAAAAAAAAAAAAAAAAAAAAALAcJM0B8bnewFSL0Anmz1A+UAAAAASUVORK5CYII=) 2x) 16 16, crosshair; }
+.sbbh, .sbbh *, .sbbh *::before, .sbbh *::after { cursor: var(--sb-cursor); }
+.sbbh canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.sbbh .sbbh-sky, .sbbh .sbbh-signals, .sbbh .sbbh-lens { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sbbh .sbbh-graph { position: relative; }
+.sbbh .sbbh-core {position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:1px solid transparent;}
+.sbbh .sbbh-core:hover, .sbbh .sbbh-core:focus-visible {border-color:#fff5;background:transparent;}
+.sbbh .sbbh-core span {position:absolute;top:calc(100% + 10px);font-size:11px;background:#080808c9;padding:2px 9px;border-radius:14px;}
+.sbbh .sbbh-hub {width:auto;min-width:44px;height:32px;border-radius:9px;padding:0 10px;background:#080d1899;}
+.sbbh .sbbh-hub-dot {display:none;}
+.sbbh .sbbh-hub-name {position:static;transform:none;padding:0;background:none;font-size:12px;font-weight:500;letter-spacing:-.015em;}
+.sbbh .sbbh-core span {font-size:13px;font-weight:500;letter-spacing:-.015em;}
+.sbbh .sbbh-hub { height: 30px; padding: 0 13px; border-radius: 999px; background: rgba(12, 16, 30, .6); border: 1px solid var(--sbbh-border); backdrop-filter: blur(10px); color: var(--sbbh-text); transition: background .15s, border-color .15s; }
+.sbbh .sbbh-hub:hover, .sbbh .sbbh-hub:focus-visible { background: var(--sbbh-accent-soft); border-color: var(--sbbh-ring); }
+.sbbh .sbbh-hub-name { font-size: 12px; font-weight: 500; }
+.sbbh .sbbh-core span { padding: 3px 13px; border-radius: 999px; background: rgba(12, 16, 30, .6); border: 1px solid var(--sbbh-border); backdrop-filter: blur(10px); font-size: 12px; font-weight: 500; }
+.sbbh .sbbh-sky { filter: grayscale(1) brightness(.8); }
+.sbbh .sbbh-hub { height: auto; min-width: 0; padding: 4px 9px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: transparent; border: 1px solid transparent; backdrop-filter: none; border-radius: 10px; text-shadow: 0 0 10px #000, 0 0 2px #000; }
+.sbbh .sbbh-hub:hover, .sbbh .sbbh-hub:focus-visible { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+.sbbh .sbbh-hub-name { font-size: 12px; font-weight: 600; letter-spacing: -.01em; color: #f4f4f4; }
+.sbbh .sbbh-hub-count { font-size: 10px; color: #9a9a9a; pointer-events: none; }
+.sbbh .sbbh-core span { background: rgba(18, 18, 20, .7); }
+
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div id="brand-block">
+      <h1 id="brand">Second Brain</h1>
+      <p id="brand-sub"><span id="owner">Demo Brain</span><span class="dot" aria-hidden="true">·</span><span id="fps" title="Frames per second" aria-label="Frames per second">– fps</span></p>
+    </div>
+    <button id="home-nav" type="button" aria-controls="home-panel">Home</button>
+    <button id="overview" type="button" hidden>← Overview</button>
+    <button id="browse" type="button" aria-expanded="false" aria-controls="panel">Pages</button>
+  </header>
+  <section class="stage" id="stage" aria-label="3D brain"></section>
+  <div class="toolbar" aria-label="Map controls">
+    <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+    <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+    <button id="reset" type="button" aria-label="Reset view" title="Reset view">↺</button>
+    <button id="motion" type="button" aria-pressed="true" aria-label="Pause glow" title="Pause glow">Ⅱ</button>
+    <button id="fullscreen" type="button" aria-label="Enter full screen" title="Full screen">⛶</button>
+  </div>
+  <aside id="panel" aria-label="Pages" hidden>
+    <div class="panel-top">
+      <label for="pages">Pages</label>
+      <button id="close-panel" type="button" aria-label="Close pages">×</button>
+    </div>
+    <input id="search" type="search" placeholder="Search pages (press / anywhere)" autocomplete="off" aria-controls="results">
+    <ul id="results" aria-label="Search results" hidden></ul>
+    <select id="pages"><option value="">Choose a page</option></select>
+    <div id="detail" hidden>
+      <p id="category" class="eyebrow"></p>
+      <h2 id="title"></h2>
+      <p id="meta"></p>
+      <p id="path"></p>
+      <a id="open-page" target="_blank" rel="noopener">Open file ↗</a>
+      <div id="page-body" class="doc"></div>
+      <h3 id="connections"></h3>
+      <ul id="neighbors"></ul>
+    </div>
+  </aside>
+  <aside id="home-panel" aria-label="Home" hidden>
+    <div class="panel-top"><h2>Home <span id="home-date" class="home-date"></span></h2><button id="close-home" aria-label="Close Home">×</button></div>
+    <input id="home-search" type="search" placeholder="Search every page and conversation…" aria-label="Search full summaries and titles" autocomplete="off">
+    <div id="home-results" aria-live="polite"></div>
+    <div id="home-dash">
+      <div class="kpis" id="home-kpis"></div>
+      <div class="dash-grid">
+        <section class="chart-card" aria-labelledby="activity-title"><h3 id="activity-title">Pages updated</h3><p class="sub">Per day, last 30 days</p><div id="chart-activity" class="chart"></div></section>
+        <section class="chart-card" aria-labelledby="groups-title"><h3 id="groups-title">Ideas by group</h3><p class="sub">Sections per group · click to fly there</p><div id="chart-groups" class="bar-list"></div></section>
+        <section class="chart-card" aria-labelledby="connected-title"><h3 id="connected-title">Most connected pages</h3><p class="sub">Links to other pages · click to open</p><div id="chart-connected" class="bar-list"></div></section>
+      </div>
+    </div>
+    <div id="chart-tip" role="tooltip" hidden></div>
+    <div id="home-feed" class="home-columns"><section><h3>Recent activity</h3><div id="home-recent"></div></section><section><h3>Newest conversation summaries</h3><div id="home-conversations"></div></section></div>
+  </aside>
+</main>
+<script id="data" type="application/json">{"nodes":[{"title":"Camera Basics","category":"Note","region":"Ideas","path":"Ideas/Camera Basics.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876355,"html":"\u003ch2 id=\"idea-0\">Exposure triangle\u003c/h2>\n\u003cp>Aperture, shutter speed and ISO trade off against each other.\u003c/p>\n\u003ch2 id=\"idea-1\">Golden hour\u003c/h2>\n\u003cp>Low sun gives soft, warm light. Used for the \u003ca href=\"#\" data-page=\"9\">Photo Series\u003c/a>.\u003c/p>\n","ideas":["Exposure triangle","Golden hour"],"degree":2,"position":[-0.9785,-0.2811,-0.0852]},{"title":"Compound Interest","category":"Note","region":"Ideas","path":"Ideas/Compound Interest.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876356,"html":"\u003cp>Small regular amounts grow a lot over time.\u003c/p>\n\u003ch2 id=\"idea-0\">Rule of 72\u003c/h2>\n\u003cp>Divide 72 by the rate to estimate years to double. Feeds into \u003ca href=\"#\" data-page=\"4\">Spring Budget\u003c/a>.\u003c/p>\n","ideas":["Rule of 72"],"degree":2,"position":[-0.9195,-0.2593,-0.0855]},{"title":"Hand Tools Notes","category":"Note","region":"Ideas","path":"Ideas/Hand Tools Notes.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876354,"html":"\u003ch2 id=\"idea-0\">Sharpening\u003c/h2>\n\u003cp>Keep chisels honed; a dull tool is a dangerous tool.\u003c/p>\n\u003ch2 id=\"idea-1\">Storage\u003c/h2>\n\u003cp>Wall rails beat drawers. Used in \u003ca href=\"#\" data-page=\"8\">Garage Workshop\u003c/a>.\u003c/p>\n","ideas":["Sharpening","Storage"],"degree":2,"position":[-0.8446,-0.2593,-0.3737]},{"title":"Morning Routine","category":"Note","region":"Journal","path":"Journal/Morning Routine.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876359,"html":"\u003cp>Wake, water, walk, then one hour of focused work (\u003ca href=\"#\" data-page=\"11\">Deep Work Notes\u003c/a>).\u003c/p>\n\u003ch2 id=\"idea-0\">Why\u003c/h2>\n\u003cp>Consistency beats intensity. See \u003ca href=\"#\" data-page=\"12\">Habits Podcast\u003c/a>.\u003c/p>\n","ideas":["Why"],"degree":3,"position":[0.8363,0.4337,0.1076]},{"title":"Spring Budget","category":"Note","region":"Journal","path":"Journal/Spring Budget.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876359,"html":"\u003ch2 id=\"idea-0\">Income and costs\u003c/h2>\n\u003cp>Sample numbers only.\u003c/p>\n\u003ch2 id=\"idea-1\">Savings\u003c/h2>\n\u003cp>Automatic transfer each month. Background: \u003ca href=\"#\" data-page=\"1\">Compound Interest\u003c/a>.\u003c/p>\n","ideas":["Income and costs","Savings"],"degree":2,"position":[0.6166,0.6766,-0.0346]},{"title":"Weekly Review 1","category":"Note","region":"Journal","path":"Journal/Weekly Review 1.md","url":"#","status":"unknown","updated":"2026-11-01","modified":1794272876358,"html":"\u003cp>Finished the frame for the \u003ca href=\"#\" data-page=\"8\">Garage Workshop\u003c/a>. Took test shots for the \u003ca href=\"#\" data-page=\"9\">Photo Series\u003c/a>.\u003c/p>\n\u003ch2 id=\"idea-0\">Next week\u003c/h2>\n\u003cp>Start shelves. Follow the \u003ca href=\"#\" data-page=\"3\">Morning Routine\u003c/a>.\u003c/p>\n","ideas":["Next week"],"degree":4,"position":[0.703,0.5218,0.0554]},{"title":"Alex Sample","category":"Note","region":"People","path":"People/Alex Sample.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876360,"html":"\u003cp>A made-up friend who lends tools. Mentioned in \u003ca href=\"#\" data-page=\"8\">Garage Workshop\u003c/a>.\u003c/p>\n","ideas":[],"degree":1,"position":[0.4667,-0.3931,-0.1282]},{"title":"Jordan Sample","category":"Note","region":"People","path":"People/Jordan Sample.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876361,"html":"\u003cp>A made-up photographer friend. Swapped tips on \u003ca href=\"#\" data-page=\"0\">Camera Basics\u003c/a> and joined the \u003ca href=\"#\" data-page=\"9\">Photo Series\u003c/a> shoots.\u003c/p>\n","ideas":[],"degree":2,"position":[0.5687,-0.5668,-0.1493]},{"title":"Garage Workshop","category":"Note","region":"Projects","path":"Projects/Garage Workshop.md","url":"#","status":"unknown","updated":"2026-10-28","modified":1794272876352,"html":"\u003cp>Rebuilding the workbench and sorting tools. See \u003ca href=\"#\" data-page=\"10\">Tool Inventory\u003c/a> and the budget in \u003ca href=\"#\" data-page=\"4\">Spring Budget\u003c/a>.\u003c/p>\n\u003ch2 id=\"idea-0\">Goals\u003c/h2>\n\u003cul>\n\u003cli>Clear floor space\u003c/li>\n\u003cli>Wall storage for \u003ca href=\"#\" data-page=\"2\">Hand Tools Notes\u003c/a>\u003c/li>\n\u003c/ul>\n\u003ch2 id=\"idea-1\">Status\u003c/h2>\n\u003cp>Frame is built. Shelves next. Inspired by \u003ca href=\"#\" data-page=\"11\">Deep Work Notes\u003c/a> on keeping a distraction-free space.\u003c/p>\n","ideas":["Goals","Status"],"degree":6,"position":[-0.087,0.2609,0.0518]},{"title":"Photo Series","category":"Note","region":"Projects","path":"Projects/Photo Series.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876353,"html":"\u003cp>A weekend series on early morning light. Gear notes live in \u003ca href=\"#\" data-page=\"0\">Camera Basics\u003c/a>.\u003c/p>\n\u003ch2 id=\"idea-0\">Plan\u003c/h2>\n\u003cp>Shoot four mornings, pick ten frames, print three. Review in \u003ca href=\"#\" data-page=\"5\">Weekly Review 1\u003c/a>.\u003c/p>\n","ideas":["Plan"],"degree":3,"position":[-0.1192,0.3522,0.3114]},{"title":"Tool Inventory","category":"Note","region":"Projects","path":"Projects/Tool Inventory.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876354,"html":"\u003ch2 id=\"idea-0\">Power tools\u003c/h2>\n\u003cp>Drill, circular saw, sander.\u003c/p>\n\u003ch2 id=\"idea-1\">Hand tools\u003c/h2>\n\u003cp>Covered in \u003ca href=\"#\" data-page=\"2\">Hand Tools Notes\u003c/a>. Part of the \u003ca href=\"#\" data-page=\"8\">Garage Workshop\u003c/a> project.\u003c/p>\n","ideas":["Power tools","Hand tools"],"degree":2,"position":[0.0643,0.4176,0.2118]},{"title":"Deep Work Notes","category":"Note","region":"Reading","path":"Reading/Deep Work Notes.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876356,"html":"\u003ch2 id=\"idea-0\">Main idea\u003c/h2>\n\u003cp>Protect long blocks of focus. Pair with \u003ca href=\"#\" data-page=\"3\">Morning Routine\u003c/a>.\u003c/p>\n\u003ch2 id=\"idea-1\">Takeaways\u003c/h2>\n\u003cul>\n\u003cli>Schedule focus time\u003c/li>\n\u003cli>Remove notifications\u003c/li>\n\u003c/ul>\n","ideas":["Main idea","Takeaways"],"degree":2,"position":[-0.2209,-0.6073,-0.0956]},{"title":"Habits Podcast","category":"Note","region":"Reading","path":"Reading/Habits Podcast.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876357,"html":"\u003cp>Notes from an episode on small habits. Links to \u003ca href=\"#\" data-page=\"3\">Morning Routine\u003c/a> and \u003ca href=\"#\" data-page=\"5\">Weekly Review 1\u003c/a>.\u003c/p>\n","ideas":[],"degree":2,"position":[-0.2285,-0.4703,-0.1394]},{"title":"Statistics Course","category":"Note","region":"Reading","path":"Reading/Statistics Course.md","url":"#","status":"unknown","updated":"2026-11-10","modified":1794272876358,"html":"\u003ch2 id=\"idea-0\">Week 1\u003c/h2>\n\u003cp>Mean, median, variance.\u003c/p>\n\u003ch2 id=\"idea-1\">Week 2\u003c/h2>\n\u003cp>Distributions. Useful when checking claims in \u003ca href=\"#\" data-page=\"1\">Compound Interest\u003c/a>. More at \u003ca href=\"https://www.khanacademy.org\" target=\"_blank\" rel=\"noopener\">Khan Academy\u003c/a>.\u003c/p>\n","ideas":["Week 1","Week 2"],"degree":1,"position":[-0.5232,-0.8265,0.2334]}],"edges":[[0,7],[0,9],[1,4],[1,13],[2,8],[2,10],[3,5],[3,11],[3,12],[4,8],[5,8],[5,9],[5,12],[6,8],[7,9],[8,10],[8,11]],"regions":{"Ideas":{"center":[-0.86,-0.04,-0.23],"spread":[0.21,0.22,0.2],"density":850},"Journal":{"center":[0.76,0.47,0.02],"spread":[0.2,0.2,0.16],"density":740},"Projects":{"center":[0.06,0.18,0.12],"spread":[0.26,0.23,0.24],"density":1350},"Reading":{"center":[-0.44,-0.63,0.04],"spread":[0.25,0.25,0.18],"density":1030},"People":{"center":[0.72,-0.39,-0.2],"spread":[0.26,0.22,0.21],"density":920}}}</script>
+<script>
+(() => {
+// One deterministic celestial sphere, shared by unobstructed sky and bent rays.
+// Generated locally: no tiled or mirrored photograph.
+let spaceSkyTextureCanvas;
+function createSpaceSkyTexture(doc) {
+  if (spaceSkyTextureCanvas) return spaceSkyTextureCanvas;
+  const low = doc.createElement('canvas');
+  low.width = 1024; low.height = 512;
+  const context = low.getContext('2d');
+  const pixels = context.createImageData(low.width, low.height);
+  const hash = (x, y, z) => {
+    let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const smooth = x => x * x * (3 - 2 * x);
+  const mix = (a, b, t) => a + (b - a) * t;
+  function noise(x, y, z) {
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    const fx = smooth(x - ix), fy = smooth(y - iy), fz = smooth(z - iz);
+    return mix(mix(mix(hash(ix, iy, iz), hash(ix + 1, iy, iz), fx),
+      mix(hash(ix, iy + 1, iz), hash(ix + 1, iy + 1, iz), fx), fy),
+      mix(mix(hash(ix, iy, iz + 1), hash(ix + 1, iy, iz + 1), fx),
+      mix(hash(ix, iy + 1, iz + 1), hash(ix + 1, iy + 1, iz + 1), fx), fy), fz);
+  }
+  function field(x, y, z) {
+    return noise(x * 2.2 + 11, y * 2.2, z * 2.2) * .45
+      + noise(x * 5.3, y * 5.3 + 23, z * 5.3) * .27
+      + noise(x * 13.1, y * 13.1, z * 13.1 + 7) * .17
+      + noise(x * 31.7 + 41, y * 31.7, z * 31.7) * .08
+      + noise(x * 75.3, y * 75.3 + 19, z * 75.3) * .03;
+  }
+  for (let row = 0; row < low.height; row++) {
+    const lat = ((row + .5) / low.height - .5) * Math.PI;
+    const cy = Math.cos(lat), y = Math.sin(lat);
+    for (let col = 0; col < low.width; col++) {
+      const lon = ((col + .5) / low.width - .5) * 2 * Math.PI;
+      const x = Math.sin(lon) * cy, z = -Math.cos(lon) * cy;
+      const n = field(x, y, z);
+      const warp = (noise(x * 3 + 8, y * 3 - 2, z * 3) - .5) * .20;
+      const latitude = x * .706 + y * .706 + z * .055 + warp;
+      const band = Math.exp(-latitude * latitude / .035);
+      const core = Math.pow(Math.max(0, -.32 * x + .14 * y - .937 * z), 7);
+      const dust = .06 + .94 * smooth(Math.min(1, Math.max(0, (n - .36) * 4.6)));
+      const cloud = band * (10 + 32 * core) * dust * (.30 + n);
+      const blue = Math.pow(Math.max(0, .78 * x - .25 * y + .573 * z), 3);
+      const rust = core * noise(x * 4 + 71, y * 4, z * 4);
+      const at = (row * low.width + col) * 4;
+      pixels.data[at] = 1.0 + cloud * (.86 + rust * .70) + blue * band * 2;
+      pixels.data[at + 1] = 1.8 + cloud * (.73 - rust * .15) + blue * band * 5;
+      pixels.data[at + 2] = 4.0 + cloud * (1.48 - rust * .38) + blue * band * 12;
+      pixels.data[at + 3] = 255;
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+  const canvas = doc.createElement('canvas');
+  canvas.width = 4096; canvas.height = 2048;
+  const paint = canvas.getContext('2d');
+  paint.imageSmoothingEnabled = true;
+  paint.imageSmoothingQuality = 'high';
+  paint.drawImage(low, 0, 0, canvas.width, canvas.height);
+  spaceSkyTextureCanvas = canvas;
+  return canvas;
+}
+
+const SPACE_METEOR_COUNT = 10;
+function spaceMeteorRandom(n) {
+  let v = Math.imul(n ^ 0x6ac690c5, 0x45d9f3b);
+  v = Math.imul(v ^ (v >>> 16), 0x45d9f3b);
+  return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+}
+function spaceMeteorEvent(lane, time) {
+  const period = 3.75 + spaceMeteorRandom(lane * 37 + 1) * 1.35;
+  const offset = lane * .41;
+  const cycle = Math.floor((time + offset) / period);
+  const seed = cycle * 173 + lane * 4099;
+  const start = .24 + spaceMeteorRandom(seed + 13) * .48;
+  const duration = 1.16 + spaceMeteorRandom(seed + 29) * .48;
+  const age = time + offset - cycle * period - start;
+  const progress = age / duration;
+  const lon = spaceMeteorRandom(seed + 43) * Math.PI * 2 - Math.PI;
+  // A broad shower around the celestial equator still exists in world space.
+  const latitude = (spaceMeteorRandom(seed + 71) - .5) * 1.10;
+  const axis = [Math.sin(lon) * Math.cos(latitude), Math.sin(latitude), -Math.cos(lon) * Math.cos(latitude)];
+  const angle = spaceMeteorRandom(seed + 97) * Math.PI * 2;
+  const east = [Math.cos(lon), 0, Math.sin(lon)];
+  const north = [-Math.sin(lon) * Math.sin(latitude), Math.cos(latitude), Math.cos(lon) * Math.sin(latitude)];
+  const tangent = east.map((v, i) => v * Math.cos(angle) + north[i] * Math.sin(angle));
+  const arc = .075 + spaceMeteorRandom(seed + 113) * .09;
+  const distance = (progress - .5) * arc;
+  const tailLength = .015 + spaceMeteorRandom(seed + 139) * .023;
+  const along = d => axis.map((v, i) => v * Math.cos(d) + tangent[i] * Math.sin(d));
+  const active = progress > 0 && progress < 1;
+  const fade = active ? Math.pow(Math.sin(Math.PI * progress), .75) : 0;
+  return {head: along(distance), tail: along(distance - tailLength),
+    brightness: fade * (.23 + spaceMeteorRandom(seed + 157) * .15),
+    width: .00016 + spaceMeteorRandom(seed + 179) * .00015,
+    period, offset, start, duration, cycle};
+}
+
+const SPACE_SKY_GLSL = `
+  uniform sampler2D uSpaceSky;
+  uniform vec3 uSpaceObserver;
+  uniform vec4 uMeteorHead[${SPACE_METEOR_COUNT}];
+  uniform vec4 uMeteorTail[${SPACE_METEOR_COUNT}];
+  float skyHash(vec3 p) {p=fract(p*vec3(.1031,.11369,.13787));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
+  float skyNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(mix(skyHash(i),skyHash(i+vec3(1,0,0)),f.x),mix(skyHash(i+vec3(0,1,0)),skyHash(i+vec3(1,1,0)),f.x),f.y),
+      mix(mix(skyHash(i+vec3(0,0,1)),skyHash(i+vec3(1,0,1)),f.x),mix(skyHash(i+vec3(0,1,1)),skyHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+  vec3 spaceSky(vec3 worldRay, float time) {
+    vec3 ray = normalize(worldRay);
+    // A finite celestial shell responds to camera translation as well as rotation.
+    float b = dot(uSpaceObserver, ray);
+    float t = -b + sqrt(max(0., b*b + 6400. - dot(uSpaceObserver,uSpaceObserver)));
+    vec3 skyRay = normalize(uSpaceObserver + ray*t);
+    vec2 uv = vec2(.5 + atan(skyRay.x, -skyRay.z) / 6.28318530718,
+                   .5 + asin(clamp(skyRay.y, -1., 1.)) / 3.14159265359);
+    // Explicit LOD keeps tiny distant sources stable through bent-ray derivatives.
+    vec3 result = textureLod(uSpaceSky, uv, 0.).rgb;
+    // Analytical stars retain crisp subpixel edges during camera rotation.
+    float latitude=dot(skyRay,vec3(.706,.706,.055));
+    float band=exp(-latitude*latitude/.035);
+    float grain=skyNoise(skyRay*34.)*.5+skyNoise(skyRay*93.)*.28+skyNoise(skyRay*241.)*.15+skyNoise(skyRay*613.)*.07;
+    float veins=smoothstep(.38,.7,grain);
+    result += band*veins*vec3(.048,.045,.090);
+    result *= .66+.7*smoothstep(.25,.64,grain);
+    vec2 starGrid=uv*vec2(1800.,900.), cell=floor(starGrid);
+    float seed=skyHash(vec3(cell,17.));
+    vec2 offset=vec2(skyHash(vec3(cell,31.)),skyHash(vec3(cell,71.)))*.65+.175;
+    vec2 delta=(fract(starGrid)-offset)/max(fwidth(starGrid),vec2(.00001));
+    float stellar=1.-smoothstep(.45,1.05,length(delta));
+    float population=step(.982-band*.025,seed);
+    result += population*stellar*mix(vec3(.42,.59,.9),vec3(.95,.92,.86),skyHash(vec3(cell,101.)))*(.42+.5*seed);
+    float pixel = max(length(dFdx(ray)), length(dFdy(ray))) * .62;
+    for (int i = 0; i < ${SPACE_METEOR_COUNT}; ++i) {
+      vec4 head = uMeteorHead[i], tail = uMeteorTail[i];
+      if (head.w <= .0001 || dot(ray, head.xyz) < .995) continue;
+      vec3 span = tail.xyz - head.xyz;
+      float t = clamp(dot(ray - head.xyz, span) / max(dot(span, span), .000001), 0., 1.);
+      vec3 nearPoint = normalize(mix(head.xyz, tail.xyz, t));
+      float d = length(ray - nearPoint);
+      float width = max(tail.w, pixel);
+      float profile = exp(-d * d / (width * width)) * pow(1. - t, 1.45);
+      // Subpixel energy compensation prevents oversized or overly bright streaks.
+      float intensity = head.w * min(1., tail.w / max(pixel, .00001));
+      result += vec3(.88, .94, 1.) * profile * intensity;
+    }
+    return result;
+  }
+`;
+
+// The 4096x2048 source canvas is only needed while textures are uploaded; free it once a map is built.
+function releaseSpaceSkyCanvas() {
+  if (spaceSkyTextureCanvas) spaceSkyTextureCanvas.width = spaceSkyTextureCanvas.height = 0;
+  spaceSkyTextureCanvas = null;
+}
+
+const spaceSkyTextures = new WeakMap();
+function configureSpaceSky(program, gl, unit, scene) {
+  let texture = spaceSkyTextures.get(gl);
+  if (!texture) {
+    texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, createSpaceSkyTexture(gl.canvas.ownerDocument));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    spaceSkyTextures.set(gl, texture);
+  }
+  const sampler = gl.getUniformLocation(program, 'uSpaceSky');
+  const observer = gl.getUniformLocation(program, 'uSpaceObserver');
+  const headLocation = gl.getUniformLocation(program, 'uMeteorHead[0]');
+  const tailLocation = gl.getUniformLocation(program, 'uMeteorTail[0]');
+  const heads = new Float32Array(SPACE_METEOR_COUNT * 4);
+  const tails = new Float32Array(SPACE_METEOR_COUNT * 4);
+  return time => {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(sampler, unit);
+    const distance=3.4/Math.max(.5,scene.view.zoom), z=distance*Math.cos(scene.view.pitch);
+    gl.uniform3f(observer, scene.view.center[0]+z*Math.sin(scene.view.yaw), scene.view.center[1]+distance*Math.sin(scene.view.pitch), scene.view.center[2]+z*Math.cos(scene.view.yaw));
+    for (let i = 0; i < SPACE_METEOR_COUNT; i++) {
+      const meteor = spaceMeteorEvent(i, time);
+      heads.set([...meteor.head, meteor.brightness], i * 4);
+      tails.set([...meteor.tail, meteor.width], i * 4);
+    }
+    gl.uniform4fv(headLocation, heads); gl.uniform4fv(tailLocation, tails);
+  };
+}
+
+function spaceSkyMeteorProbe() {
+  const event = spaceMeteorEvent(0, 8.5);
+  const timeDuring = event.cycle * event.period - event.offset + event.start + event.duration * .52;
+  const during = spaceMeteorEvent(0, timeDuring);
+  return {timeBefore: event.cycle * event.period - event.offset + event.start - .16,
+    timeDuring, yaw: Math.atan2(-during.head[0], -during.head[2]), pitch: -Math.asin(during.head[1])};
+}
+
+// scene: {view, time} read on every frame
+function createSkyRenderer(canvas, scene) {
+  const gl = canvas.getContext('webgl2', {alpha: false, antialias: false});
+  if (!gl) return null;
+  const program = gl.createProgram();
+  for (const [kind, source] of [
+    [gl.VERTEX_SHADER, `#version 300 es
+      out vec2 vScreen;
+      void main() {
+        vec2 corner = vec2((gl_VertexID & 1) == 0 ? -1. : 1., gl_VertexID < 2 ? -1. : 1.);
+        vScreen = corner * vec2(1., -1.); gl_Position = vec4(corner, 0., 1.);
+      }`],
+    [gl.FRAGMENT_SHADER, `#version 300 es
+      precision highp float;
+      in vec2 vScreen; uniform vec2 uRayScale; uniform vec4 uRotation; uniform float uSkyTime;
+      out vec4 color;
+      ${SPACE_SKY_GLSL}
+      void main() {
+        vec3 ray = normalize(vec3(vScreen * uRayScale, -1.));
+        float y = ray.y * uRotation.z + ray.z * uRotation.w;
+        float z = ray.z * uRotation.z - ray.y * uRotation.w;
+        vec3 world = vec3(ray.x * uRotation.x + z * uRotation.y, y, z * uRotation.x - ray.x * uRotation.y);
+        float vignette = 1. - .24 * smoothstep(.15, 1.42, length(vScreen));
+        color = vec4(spaceSky(world, uSkyTime) * vignette, 1.);
+      }`],
+  ]) {
+    const shader = gl.createShader(kind); gl.shaderSource(shader, source); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader); gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  const scale = gl.getUniformLocation(program, 'uRayScale'), rotation = gl.getUniformLocation(program, 'uRotation');
+  const timeLocation = gl.getUniformLocation(program, 'uSkyTime');
+  const updateSky = configureSpaceSky(program, gl, 0, scene);
+  let previous = '';
+  const render = camera => {
+    if (gl.isContextLost()) return false;
+    const {width, height, cy, sy, cp, sp} = camera;
+    const key = [width, height, cy, sy, cp, sp, scene.view.zoom, window.devicePixelRatio, scene.time].join(',');
+    if (key === previous) return true;
+    previous = key;
+    const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(6000000 / Math.max(1, width * height)));
+    const w = Math.max(1, Math.round(width * dpr)), h = Math.max(1, Math.round(height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const focal = Math.min(width, height) * .46 * 3.4 * (1 + .10 * (scene.view.zoom - 1));
+    gl.useProgram(program); gl.viewport(0, 0, w, h); updateSky(scene.time);
+    gl.uniform2f(scale, width / (2 * focal), height / (2 * focal));
+    gl.uniform4f(rotation, cy, sy, cp, sp); gl.uniform1f(timeLocation, scene.time);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return true;
+  };
+  render.meteorProbe = spaceSkyMeteorProbe();
+  render.gl = gl;
+  render.dispose = () => { gl.deleteProgram(program); gl.deleteTexture(spaceSkyTextures.get(gl)); spaceSkyTextures.delete(gl); };
+  return render;
+}
+
+// Procedural world-space accretion with curved null-ray orbits.
+// Internal distances use Schwarzschild radii; 2.598 Rs is the apparent shadow.
+// The central-force orbit integrator is a finite-step Schwarzschild-inspired
+// approximation. Six independent fields are composited; no binary spacetime.
+
+const lensRadius = 0.074 * 1.25;
+const DISK_NORMALS = [[-.12,.98,.16],[.20,.95,.24],[-.10,.99,.12],[.24,.96,-.08],[-.20,.96,.18],[.10,.98,-.16]]
+  .map(n => n.map(v => v / Math.hypot(...n)));
+// scene: {view, time, region} read on every frame
+function createAccretionPass(gl, clusters, surface, scene) {
+  const rs = lensRadius / 2.598076211;
+  const normals = DISK_NORMALS;
+  const hdr = !!gl.getExtension('EXT_color_buffer_float');
+  const vao = gl.createVertexArray();
+  function program(vertex, fragment) {
+    const p = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, '#version 300 es\nprecision highp float;\nprecision highp int;\n' + source);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p,s); gl.deleteShader(s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+    const loc = new Map();
+    return {p, u(name) { if (!loc.has(name)) loc.set(name,gl.getUniformLocation(p,name)); return loc.get(name); }};
+  }
+  const fullVertex = `out vec2 vUV;
+    void main(){vec2 p=vec2((gl_VertexID&1)==0?0.:1.,gl_VertexID<2?0.:1.);vUV=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
+  const ray = program(`
+    uniform vec2 uViewport; uniform float uFocal; uniform vec4 uHole;
+    out vec2 vPixel;
+    void main(){
+      vec2 c=vec2((gl_VertexID&1)==0?-1.:1.,gl_VertexID<2?-1.:1.);
+      float depth=3.4-uHole.z;
+      float bounds=14.5*${rs}*uFocal/max(.15,depth-14.5*${rs});
+      vPixel=uHole.xy*uFocal/depth+c*bounds;
+      gl_Position=vec4(vPixel/uViewport*vec2(2.,-2.),0.,1.);
+    }`, `
+    in vec2 vPixel; out vec4 color;
+    uniform vec2 uViewport;
+    uniform vec4 uHole,uRotation;
+    uniform vec3 uNormal,uBasis;
+    uniform float uFocal,uSkyFocal,uTime,uSeed;
+    uniform int uSteps;
+    ${SPACE_SKY_GLSL}
+    const float RS=${rs};
+    const float STORE=${hdr ? '1.' : '0.0625'};
+    float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+    float noise(vec3 p){
+      vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+    }
+    float fbm(vec3 p){return .56*noise(p)+.28*noise(p*2.03+7.1)+.16*noise(p*4.07-3.8);}
+    vec3 sky(vec3 ray){
+      float y=ray.y*uRotation.z+ray.z*uRotation.w;
+      float z=ray.z*uRotation.z-ray.y*uRotation.w;
+      vec3 w=normalize(vec3(ray.x*uRotation.x+z*uRotation.y,y,z*uRotation.x-ray.x*uRotation.y));
+      float vignette=1.-.24*smoothstep(.15,1.42,length(vPixel*2./uViewport));
+      return spaceSky(w,uTime)*vignette;
+    }
+    vec3 plasma(vec3 p, vec3 direction, out float density){
+      vec3 tangent=normalize(cross(uNormal,uBasis));
+      float x=dot(p,uBasis),y=dot(p,tangent),r=length(vec2(x,y));
+      float window=smoothstep(2.85,3.5,r)*(1.-smoothstep(8.5,12.8,r));
+      if(window<.0001){density=0.;return vec3(0);}
+      float a=atan(y,x);
+      // Differential advection: an inner lane circles in ~20s, outer lanes
+      // take much longer. Two incommensurate evolving fields avoid a loop.
+      float omega=.31*pow(3.4/r,1.5);
+      float phase=a-uTime*omega+uSeed;
+      float drift=r+uTime*.018;
+      vec3 q=vec3(cos(phase),sin(phase),drift*.30);
+      float flow=fbm(q*vec3(4.,4.,5.)+vec3(0,0,uTime*.065));
+      float detail=fbm(vec3(cos(phase)*13.,sin(phase)*13.,drift*2.7)+flow*2.7+uTime*.038);
+      float filament=fbm(vec3(cos(phase)*5.,sin(phase)*5.,drift*3.8)+vec3(flow*2.,flow*2.,flow*4.));
+      float lanes=pow(smoothstep(.24,.80,filament),3.);
+      float knots=pow(smoothstep(.25,.88,detail),2.);
+      float energy=(.10+lanes*2.2+knots*2.8)*(.30+1.1*flow);
+      float sector=.28+1.55*noise(vec3(cos(phase)*2.2,sin(phase)*2.2,uSeed+uTime*.13));
+      energy*=sector;
+      float falloff=pow(3.8/r,3.0);
+      density=window*(.22+energy*.55);
+      vec3 velocity=normalize(cross(uNormal,p))*sqrt(.5/max(r-1.,1.));
+      float doppler=clamp(1./(1.+dot(velocity,direction)),.65,1.65);
+      float heat=clamp(.85-(r-3.)*.075+knots*.25,0.,1.);
+      vec3 tint=mix(vec3(1.,.27,.055),vec3(1.,.80,.49),heat);
+      tint=mix(tint,vec3(1.,.95,.82),smoothstep(.72,1.,heat)*.62);
+      return tint*(3.8*falloff*energy*window*pow(doppler,2.3));
+    }
+    float erfApprox(float x){
+      float a=abs(x),t=1./(1.+.3275911*a);
+      float poly=(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t;
+      return sign(x)*(1.-poly*exp(-a*a));
+    }
+    vec3 acceleration(vec3 p,float h2){float r2=dot(p,p);return -1.5*h2*p/(r2*r2*sqrt(r2));}
+    void main(){
+      vec3 incoming=normalize(vec3(vPixel/uFocal,-1.));
+      vec3 origin=(vec3(0,0,3.4)-uHole.xyz)/RS;
+      float closest=-dot(origin,incoming);
+      float b2=max(0.,dot(origin,origin)-closest*closest);
+      float b=sqrt(b2);
+      if(b>14.3||closest<0.)discard;
+      float coverage=(1.-smoothstep(10.,14.3,b))*uHole.w;
+      vec3 p=origin+incoming*(closest-sqrt(max(0.,26.*26.-b2)));
+      vec3 radial=normalize(p);
+      float vr=dot(incoming,radial);
+      vec3 velocity=incoming-radial*vr-radial*sqrt(max(.0001,vr*vr+b2/(26.*26.*26.)));
+      vec3 emission=vec3(0);float transmission=1.;bool captured=false;
+      for(int i=0;i<176;i++){
+        if(i>=uSteps)break;
+        float r=length(p);
+        if(r<1.015){captured=true;break;}
+        if(r>26.5&&dot(p,velocity)>0.)break;
+        float ds=clamp(r*.105,.055,1.6);
+        vec3 a=acceleration(p,b2);
+        vec3 next=p+velocity*ds+.5*a*ds*ds;
+        vec3 nextV=velocity+.5*(a+acceleration(next,b2))*ds;
+        float h0=dot(p,uNormal),h1=dot(next,uNormal);
+        float across=clamp(h0/(abs(h0-h1)<.00001?.00001:h0-h1),0.,1.);
+        vec3 sampleP=mix(p,next,across);
+        float diskR=length(sampleP-uNormal*dot(sampleP,uNormal));
+        float thickness=.075+.009*diskR;
+        if(min(abs(h0),abs(h1))<thickness*3.||h0*h1<0.){
+          float density;
+          vec3 light=plasma(sampleP,normalize(velocity),density);
+          // Analytically integrate the Gaussian vertical column over this
+          // segment; point samples caused bright step bands at grazing angles.
+          float dh=abs(h1-h0);
+          float column=dh>.0001
+            ? abs(erfApprox(h1/thickness)-erfApprox(h0/thickness))*.8862269*length(next-p)/dh
+            : exp(-pow((h0+h1)*.5/thickness,2.))*length(next-p)/thickness;
+          float optical=column*.22;
+          emission+=transmission*light*optical;
+          transmission*=exp(-density*optical*.65);
+        }
+        p=next;velocity=nextV;
+      }
+      vec3 originalSky=normalize(vec3(vPixel/uSkyFocal,-1.));
+      vec3 outgoing=normalize(originalSky+normalize(velocity)-incoming);
+      // Bent starlight around the hole is drawn in gray so no purple sky bleeds in; the disk keeps its color.
+      vec3 bentSky=pow(sky(outgoing),vec3(2.2));
+      vec3 background=captured?vec3(0):vec3(dot(bentSky,vec3(.2126,.7152,.0722)))*transmission;
+      // Only emission and escaped sky enter bloom. The capture region is black.
+      color=vec4((emission+background)*coverage*STORE,coverage);
+    }`);
+  const blur = program(fullVertex,`
+    in vec2 vUV;out vec4 color;uniform sampler2D uInput;uniform vec2 uDirection;uniform bool uExtract;
+    vec3 value(vec2 uv){vec3 c=texture(uInput,uv).rgb;${hdr ? '' : 'c*=16.;'}
+      if(uExtract)c=max(c-vec3(1.),vec3(0));return c;}
+    void main(){
+      vec3 c=value(vUV)*.227027;
+      c+=(value(vUV+uDirection*1.384615)+value(vUV-uDirection*1.384615))*.316216;
+      c+=(value(vUV+uDirection*3.230769)+value(vUV-uDirection*3.230769))*.070270;
+      color=vec4(c*${hdr ? '1.' : '.0625'},1.);
+    }`);
+  const composite = program(fullVertex,`
+    in vec2 vUV;out vec4 color;uniform sampler2D uScene,uBloom,uWide;
+    void main(){
+      vec4 scene=texture(uScene,vUV);
+      float decode=${hdr ? '1.' : '16.'};
+      vec3 base=scene.rgb*decode;
+      vec3 bloom=(texture(uBloom,vUV).rgb*.38+texture(uWide,vUV).rgb*.38)*decode;
+      float glow=max(bloom.r,max(bloom.g,bloom.b));
+      float alpha=scene.a+(1.-scene.a)*clamp(glow*2.,0.,1.);
+      if(alpha<.0001){color=vec4(0);return;}
+      vec3 mapped=pow(1.-exp(-(base+bloom)/max(alpha,.001)),vec3(1./2.2));
+      color=vec4(mapped*alpha,alpha);
+    }`);
+  const targets=[];
+  for(let i=0;i<5;i++){
+    const texture=gl.createTexture(), framebuffer=gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    targets.push({texture,framebuffer,w:0,h:0});
+  }
+  const updateSpaceSky = configureSpaceSky(ray.p,gl,0,scene);
+  function resize(w,h){
+    targets.forEach((t,i)=>{
+      const divisor=i>2?12:3;
+      const tw=i?Math.max(1,Math.ceil(w/divisor)):w,th=i?Math.max(1,Math.ceil(h/divisor)):h;
+      if(t.w===tw&&t.h===th)return;
+      t.w=tw;t.h=th;gl.bindTexture(gl.TEXTURE_2D,t.texture);
+      gl.texImage2D(gl.TEXTURE_2D,0,hdr?gl.RGBA16F:gl.RGBA,tw,th,0,gl.RGBA,hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,t.framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.texture,0);
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete plasma framebuffer');
+    });
+  }
+  function texture(unit,tex){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,tex);}
+  function target(t){gl.bindFramebuffer(gl.FRAMEBUFFER,t?.framebuffer||null);gl.viewport(0,0,t?.w||surface.width,t?.h||surface.height);}
+  const stats={hdr,steps:0,visibleHoles:0};
+  function render(camera,holes,focal){
+    resize(surface.width,surface.height);gl.bindVertexArray(vao);target(targets[0]);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(ray.p);updateSpaceSky(scene.time);
+    gl.uniform2f(ray.u('uViewport'),camera.width,camera.height);
+    gl.uniform1f(ray.u('uFocal'),focal);
+    gl.uniform1f(ray.u('uSkyFocal'),Math.min(camera.width,camera.height)*.46*3.4*(1+.10*(scene.view.zoom-1)));
+    gl.uniform4f(ray.u('uRotation'),camera.cy,camera.sy,camera.cp,camera.sp);
+    gl.uniform1f(ray.u('uTime'),scene.time);
+    stats.steps=scene.region?176:136;stats.visibleHoles=0;gl.uniform1i(ray.u('uSteps'),stats.steps);
+    const rotate=p=>{const z=p[0]*camera.sy+p[2]*camera.cy;return [p[0]*camera.cy-p[2]*camera.sy,p[1]*camera.cp-z*camera.sp,p[1]*camera.sp+z*camera.cp];};
+    const order=clusters.map((_,i)=>i).sort((a,b)=>holes[a*4+2]-holes[b*4+2]);
+    for(const i of order){
+      const h=holes.subarray(i*4,i*4+4);if(h[3]<.002||3.4-h[2]<.12)continue;
+      const x=h[0]*focal/(3.4-h[2]),y=h[1]*focal/(3.4-h[2]);
+      const bound=14.5*rs*focal/Math.max(.15,3.4-h[2]-14.5*rs);
+      if(Math.abs(x)>camera.width/2+bound||Math.abs(y)>camera.height/2+bound)continue;
+      stats.visibleHoles++;
+      const n=normals[i],basis=[n[1],-n[0],0],len=Math.hypot(...basis);
+      gl.uniform4fv(ray.u('uHole'),h);gl.uniform3fv(ray.u('uNormal'),rotate(n));
+      gl.uniform3fv(ray.u('uBasis'),rotate(basis.map(v=>v/len)));
+      gl.uniform1f(ray.u('uSeed'),i*1.73);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    }
+    gl.disable(gl.BLEND);gl.useProgram(blur.p);gl.uniform1i(blur.u('uInput'),0);
+    for(const [from,to,dx,dy,extract] of [[0,1,1,0,true],[1,2,0,1,false],[2,3,1,0,false],[3,4,0,1,false]]){
+      target(targets[to]);texture(0,targets[from].texture);
+      gl.uniform2f(blur.u('uDirection'),dx/targets[to].w,dy/targets[to].h);
+      gl.uniform1i(blur.u('uExtract'),extract);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    }
+    target(null);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(composite.p);
+    for(const [unit,index,name]of [[0,0,'uScene'],[1,2,'uBloom'],[2,4,'uWide']]){
+      texture(unit,targets[index].texture);gl.uniform1i(composite.u(name),unit);
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  }
+  function dispose(){
+    gl.deleteVertexArray(vao);
+    for(const prog of [ray,blur,composite])gl.deleteProgram(prog.p);
+    for(const t of targets){gl.deleteTexture(t.texture);gl.deleteFramebuffer(t.framebuffer);}
+  }
+  return {render,normals,stats,dispose};
+}
+
+// World-space thin-lens approximation. The map camera is 3.4 units from
+// its target. Capture is evaluated independently by intersecting camera rays
+// with each spherical shadow.
+
+
+
+function randomSource(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+// scene: {view, time, region} read on every frame. surface: a canvas; pass the old one to rebuild in the same WebGL context.
+function createLensRenderer(clusters, scene, surface) {
+  const gl = surface.getContext('webgl2', {alpha: true, antialias: false, depth: false});
+  if (!gl) return null;
+
+  const accretion = createAccretionPass(gl, clusters, surface, scene);
+  const count = clusters.length;
+  const cameraGLSL = `
+    const int LENS_COUNT = ${count};
+    const float CAMERA_Z = 3.4;
+    const float RADIUS = ${lensRadius};
+    uniform vec2 uViewport;
+    uniform float uFocal;
+    uniform vec4 uLenses[LENS_COUNT];
+    vec2 screen(vec3 p) { return p.xy * uFocal / (CAMERA_Z - p.z); }
+    vec2 clip(vec2 p) { return p / uViewport * vec2(2., -2.); }
+    vec3 cameraRay(vec2 p) { return normalize(vec3(p / uFocal, -1.)); }
+    vec2 sphereRay(vec3 ray, vec3 center) {
+      vec3 offset = center - vec3(0., 0., CAMERA_Z);
+      float closest = dot(ray, offset);
+      return vec2(length(offset - closest * ray), closest);
+    }
+  `;
+  const vertexCamera = cameraGLSL + `
+    vec2 corner() {
+      return vec2((gl_VertexID & 1) == 0 ? -1. : 1., gl_VertexID < 2 ? -1. : 1.);
+    }
+  `;
+
+  const stars = compileProgram(`
+    ${vertexCamera}
+    layout(location=0) in vec3 aWorld;
+    layout(location=1) in vec4 aStyle;
+    uniform vec3 uTarget, uCenters[LENS_COUNT];
+    uniform vec4 uRotation;
+    uniform float uOpacity[LENS_COUNT], uTime, uZoom;
+    uniform bool uSecondary;
+    out vec2 vPixel;
+    flat out vec2 vCenter, vLens, vRadial, vWidth;
+    flat out float vDistance, vIntensity, vArc;
+    vec3 rotateCamera(vec3 p) {
+      float x = p.x * uRotation.x - p.z * uRotation.y;
+      float z = p.x * uRotation.y + p.z * uRotation.x;
+      return vec3(x, p.y * uRotation.z - z * uRotation.w, p.y * uRotation.w + z * uRotation.z);
+    }
+    void main() {
+      int cluster = int(aStyle.w);
+      float opacity = uOpacity[cluster];
+      gl_Position = vec4(2., 2., 0., 1.);
+      if (opacity < 0.002) return;
+      vec3 world = aWorld;
+      float life = 1.;
+      if (aStyle.z < 0.) {
+        float seed = -aStyle.z - 1.;
+        float progress = fract(seed + uTime / mix(52., 96., seed));
+        vec3 orbit = world;
+        float turn = progress * (1.1 + 3.6 * progress);
+        float c = cos(turn), s = sin(turn);
+        orbit = vec3(c * orbit.x - s * orbit.z, orbit.y, s * orbit.x + c * orbit.z)
+          * (1. - 0.93 * pow(progress, 1.6));
+        world = orbit;
+        life = smoothstep(0., 0.15, progress) * smoothstep(RADIUS, RADIUS * 1.5, length(orbit));
+      }
+      vec3 source = rotateCamera(world - uTarget);
+      float distance = CAMERA_Z - source.z;
+      if (distance < 0.10) return;
+      vec2 pixel = screen(source);
+      float perspective = CAMERA_Z / distance;
+      float size = max(0.53, aStyle.x * 1.12 * sqrt(uZoom) * perspective);
+      float wave = pow(max(0., cos(aStyle.z * 3.1 - uTime * 0.86 + float(cluster) * 0.83)), 12.);
+      float intensity = opacity * life * (aStyle.y * 1.12 + wave * 0.26);
+      float best = 0.;
+      float einstein = 0.;
+      vec2 lens = pixel;
+      float beta = 0.;
+      for (int i = 0; i < LENS_COUNT; ++i) {
+        vec4 hole = uLenses[i];
+        float lensDistance = CAMERA_Z - hole.z;
+        float gap = distance - lensDistance;
+        if (gap <= 0.002 || hole.w <= 0.002 || lensDistance < 0.10) continue;
+        vec2 center = screen(hole.xyz);
+        float separation = length(pixel - center);
+        // Einstein angle scales with the source–lens separation and both
+        // distances to the viewer. The mass scale is tuned for this map.
+        float theta = uFocal * sqrt(0.19 * gap / (distance * lensDistance));
+        float influence = hole.w * (1. - smoothstep(2.2, 4.5, separation / max(theta, 1.)));
+        if (influence > best) {
+          best = influence;
+          einstein = theta;
+          lens = center;
+          beta = separation;
+        }
+      }
+      if (uSecondary && best < 0.012) return;
+
+      vDistance = distance;
+      vLens = lens;
+      vRadial = vec2(1., 0.);
+      vArc = 0.;
+      vWidth = vec2(size);
+      vCenter = pixel;
+      if (best > 0.) {
+        vRadial = beta > 0.001 ? (pixel - lens) / beta : vec2(1., 0.);
+        float split = sqrt(beta * beta + 4. * einstein * einstein);
+        float imageRadius = 0.5 * (beta + (uSecondary ? -split : split));
+        float radialScale = 0.5 * (1. + (uSecondary ? -1. : 1.) * beta / split);
+        float tangentScale = abs(imageRadius) / max(beta, size * 0.72);
+        float imageWeight = min(1.25, abs(radialScale * tangentScale));
+        if (uSecondary && imageWeight * best < 0.025) return;
+        vCenter = lens + vRadial * (uSecondary ? imageRadius : mix(beta, imageRadius, best));
+        if (uSecondary) vRadial = -vRadial;
+        vWidth.x = size * mix(1., max(0.42, radialScale), best);
+        vWidth.y = clamp(size * mix(1., tangentScale, best), 0.45, 20. * sqrt(uZoom));
+        vArc = smoothstep(1.15, 2.0, vWidth.y / vWidth.x) * best;
+        intensity *= uSecondary ? best * imageWeight * 0.84 : mix(1., max(0.72, imageWeight), best);
+      }
+      vIntensity = intensity;
+      float bounds = max(vWidth.x, vWidth.y) * 2.85;
+      vPixel = vCenter + corner() * bounds;
+      gl_Position = vec4(clip(vPixel), 0., 1.);
+    }
+  `, `
+    ${cameraGLSL}
+    in vec2 vPixel;
+    flat in vec2 vCenter, vLens, vRadial, vWidth;
+    flat in float vDistance, vIntensity, vArc;
+    out vec4 color;
+    void main() {
+      vec2 delta = vPixel - vCenter;
+      vec2 tangent = vec2(-vRadial.y, vRadial.x);
+      vec2 axes = vec2(dot(delta, vRadial), dot(delta, tangent));
+      if (vArc > 0.01) {
+        vec2 offset = vPixel - vLens;
+        float radius = length(vCenter - vLens);
+        float angle = atan(dot(offset, tangent), dot(offset, vRadial));
+        axes = mix(axes, vec2(length(offset) - radius, angle * radius), vArc);
+      }
+      vec2 profile = axes / vWidth;
+      float falloff = dot(profile, profile);
+      if (falloff > 8.) discard;
+      vec3 ray = cameraRay(vPixel);
+      float throughput = 1.;
+      for (int i = 0; i < LENS_COUNT; ++i) {
+        vec4 hole = uLenses[i];
+        if (hole.w < 0.002) continue;
+        vec2 hit = sphereRay(ray, hole.xyz);
+        if (hit.y <= 0. || hit.x > RADIUS * 1.04) continue;
+        float entrance = hit.y - sqrt(max(0., RADIUS * RADIUS - hit.x * hit.x));
+        float aa = max(0.00015, hit.y / uFocal * 0.62);
+        float shadow = 1. - smoothstep(RADIUS - aa, RADIUS + aa, hit.x);
+        bool captured = entrance < vDistance / -ray.z;
+        // Suppress decorative foreground specks over the shadow for legibility.
+        // The wiki overlay is separate and its markers remain selectable.
+        throughput *= 1. - hole.w * shadow * (captured ? 1. : 0.97);
+      }
+      float alpha = min(1., vIntensity * throughput * (0.92 * exp(-falloff * 2.65) + 0.08 * exp(-falloff * 0.78)));
+      color = vec4(vec3(alpha), alpha);
+    }
+  `);
+
+  const shadows = compileProgram(`
+    ${vertexCamera}
+    out vec2 vPixel;
+    flat out vec4 vHole;
+    void main() {
+      vHole = uLenses[gl_InstanceID];
+      gl_Position = vec4(2., 2., 0., 1.);
+      if (vHole.w <= 0.002 || CAMERA_Z - vHole.z < 0.10) return;
+      vec2 center = screen(vHole.xyz);
+      float halfSize = 2.25 * RADIUS * uFocal / (CAMERA_Z - vHole.z);
+      vPixel = center + corner() * halfSize;
+      gl_Position = vec4(clip(vPixel), 0., 1.);
+    }
+  `, `
+    ${cameraGLSL}
+    in vec2 vPixel;
+    flat in vec4 vHole;
+    out vec4 color;
+    void main() {
+      vec2 hit = sphereRay(cameraRay(vPixel), vHole.xyz);
+      float r = hit.x / RADIUS;
+      float aa = max(0.003, fwidth(r) * 0.65);
+      float shadow = 1. - smoothstep(1. - aa, 1. + aa, r);
+      float ringDistance = (r - 1.035) / max(0.018, aa);
+      float ring = exp(-ringDistance * ringDistance) * (1. - shadow);
+      float haloDistance = (r - 1.12) / 0.13;
+      float halo = exp(-haloDistance * haloDistance) * (1. - shadow);
+      float alpha = vHole.w * (shadow + ring * 0.28 + halo * 0.045);
+      float white = vHole.w * (ring * 0.12 + halo * 0.018);
+      color = vec4(vec3(white), alpha);
+    }
+  `);
+
+  function compileProgram(vertex, fragment) {
+    const program = gl.createProgram();
+    for (const [kind, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, '#version 300 es\nprecision highp float;\nprecision highp int;\n' + source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    return {
+      id: program,
+      loc: Object.fromEntries(['Viewport', 'Focal', 'Lenses[0]', 'Target', 'Centers[0]', 'Rotation', 'Opacity[0]', 'Time', 'Zoom', 'Secondary']
+        .map(name => [name.split('[')[0], gl.getUniformLocation(program, 'u' + name)])),
+    };
+  }
+
+  const data = [];
+  const batches = clusters.map((cluster, index) => {
+    const first = data.length / 7;
+    for (const particle of cluster.particles) {
+      data.push(...particle.position, particle.size, particle.intensity, particle.distance, index);
+    }
+    // A stable, dimmer three-dimensional dust population gives highly
+    // magnified arcs some texture without changing the cluster's layout.
+    const rng = randomSource(1703 + index);
+    for (let i = 0; i < 175; i++) {
+      const offset = cluster.spread.map(spread => (rng() + rng() - 1) * spread * 2.4);
+      const infalling = i < 175 && Math.hypot(...offset) > 0.23;
+      if (!infalling) continue; // Decorative stars belong only to the central black hole.
+      const size = rng();
+      const intensity = rng();
+      const phase = rng();
+      data.push(...cluster.center.map((value, axis) => (infalling ? 0 : value) + offset[axis]),
+        infalling ? 0.55 + size * 0.62 : 0.39 + size * 0.34,
+        infalling ? 0.31 + intensity * 0.35 : 0.07 + intensity * 0.12,
+        infalling ? -1 - phase : 3 + phase * 2, index);
+    }
+    return {first, count: data.length / 7 - first};
+  });
+  const buffer = gl.createBuffer();
+  const vao = gl.createVertexArray();
+  const emptyVao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+  for (const attribute of [0, 1]) {
+    gl.enableVertexAttribArray(attribute);
+    gl.vertexAttribDivisor(attribute, 1);
+  }
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0, 0, 0, 0);
+  const centers = new Float32Array(clusters.flatMap(cluster => cluster.center));
+  const holes = new Float32Array(count * 4);
+  const opacity = new Float32Array(count);
+
+  const render = (camera, visibility, selectedRegion) => {
+    if (gl.isContextLost()) return null;
+    const {width, height, cy, sy, cp, sp} = camera;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1450000 / Math.max(1, width * height)));
+    const w = Math.max(1, Math.round(width * dpr));
+    const h = Math.max(1, Math.round(height * dpr));
+    if (surface.width !== w || surface.height !== h) {
+      surface.width = w;
+      surface.height = h;
+    }
+    clusters.forEach((cluster, index) => {
+      const [x, y, z] = cluster.center.map((value, axis) => value - scene.view.center[axis]);
+      const rz = x * sy + z * cy;
+      const visible = visibility.get(cluster.name);
+      holes.set([x * cy - z * sy, y * cp - rz * sp, y * sp + rz * cp, visible], index * 4);
+      opacity[index] = visible * (selectedRegion && selectedRegion !== cluster.name ? 0.44 : 1);
+    });
+    // The six particle groups share one central gravitational source.
+    holes.fill(0);
+    const [hx,hy,hz] = scene.view.center.map(v => -v);
+    const rz = hx*sy + hz*cy;
+    holes.set([hx*cy-hz*sy,hy*cp-rz*sp,hy*sp+rz*cp,1],0);
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const focal = Math.min(width, height) * 0.46 * scene.view.zoom * 3.4;
+    const configure = ({id, loc}) => {
+      gl.useProgram(id);
+      gl.uniform2f(loc.Viewport, width, height);
+      gl.uniform1f(loc.Focal, focal);
+      gl.uniform4fv(loc.Lenses, holes);
+    };
+    accretion.render(camera, holes, focal);
+    configure(stars);
+    gl.bindVertexArray(vao);
+    const {loc} = stars;
+    gl.uniform3fv(loc.Target, scene.view.center);
+    gl.uniform3fv(loc.Centers, centers);
+    gl.uniform4f(loc.Rotation, cy, sy, cp, sp);
+    gl.uniform1fv(loc.Opacity, opacity);
+    gl.uniform1f(loc.Time, scene.time);
+    gl.uniform1f(loc.Zoom, scene.view.zoom);
+    for (const secondary of [0, 1]) {
+      gl.uniform1i(loc.Secondary, secondary);
+      for (const [index, batch] of batches.entries()) {
+        if (opacity[index] < 0.002) continue;
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, batch.first * 28);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, batch.first * 28 + 12);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
+      }
+    }
+    return surface;
+  };
+  const dispose = () => {
+    accretion.dispose();
+    gl.deleteProgram(stars.id); gl.deleteProgram(shadows.id);
+    gl.deleteBuffer(buffer); gl.deleteVertexArray(vao); gl.deleteVertexArray(emptyVao);
+  };
+  Object.assign(render, {surface, gl, dispose, diskNormals: accretion.normals, stats: accretion.stats});
+  return render;
+}
+
+// The black-hole map as a reusable module: createBlackHole(container, graph, options).
+// Used by the standalone page (src/app.js) and the Obsidian plugin (obsidian/).
+// graph = {nodes, edges, regions}; see README "Data format".
+
+// True when this browser can draw the black hole. Hosts can show a message instead.
+let labelCount = 0;
+
+function supportsWebGL2(doc) {
+  const gl = doc.createElement('canvas').getContext('webgl2');
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return !!gl;
+}
+
+/**
+ * options:
+ *  onSelect(node | null, {index, idea, event})  a star (or empty space) was clicked
+ *  readingPanel = true   true: a click also selects the star and flies to its group, leaving room for
+ *                        a reading panel. false: clicks only call onSelect; the host shows notes itself.
+ *  onRegionChange(name | null, source)  source: 'hub' | 'select' | 'api' | 'update'
+ *  onCoreClick()         adds a clickable "Home" target on the black hole
+ *  onFps(fps), onMotionChange(enabled)
+ *  label                 accessible label for the map
+ * returns {update(graph), resize(), destroy(), resetCamera(), select(i), focusRegion(name), zoomBy(f),
+ *          flyHome(), setOverlayOpen(open), setMotion(on), hubButton(name), region, selected, motion, moving}
+ */
+function createBlackHole(container, graph, options = {}) {
+  const {onSelect, onRegionChange, onCoreClick, onFps, onMotionChange, readingPanel = true,
+    label = 'Interactive 3D map of your notes. Drag to rotate, scroll to zoom.'} = options;
+  const doc = container.ownerDocument, win = doc.defaultView;
+  const events = new AbortController();
+  const on = (target, type, fn, opts = {}) => target.addEventListener(type, fn, {...opts, signal: events.signal});
+  const make = (tag, className, attrs = {}) => Object.assign(doc.createElement(tag), {className}, attrs);
+
+  // ---- DOM: sky (WebGL), lens (WebGL), signals and stars (2D), group labels, black-hole button ----
+  container.classList.add('sbbh');
+  const skyCanvas = make('canvas', 'sbbh-sky', {hidden: true});
+  const signalCanvas = make('canvas', 'sbbh-signals');
+  const canvas = make('canvas', 'sbbh-graph');
+  const hubLayer = make('div', 'sbbh-hubs');
+  skyCanvas.setAttribute('aria-hidden', 'true');
+  signalCanvas.setAttribute('aria-hidden', 'true');
+  // The label is hidden text, not aria-label: apps like Obsidian turn aria-label into a hover tooltip.
+  const labelEl = make('span', 'sbbh-sr', {id: `sbbh-label-${++labelCount}`, textContent: label});
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-labelledby', labelEl.id);
+  const core = onCoreClick ? make('button', 'sbbh-core', {type: 'button', title: 'Home'}) : null;
+  if (core) {
+    core.setAttribute('aria-label', 'Open Home');
+    core.append(make('span', '', {textContent: 'Home'}));
+    on(core, 'click', () => onCoreClick());
+  }
+  const created = [labelEl, skyCanvas, signalCanvas, canvas, hubLayer, ...(core ? [core] : [])];
+  container.append(...created);
+  const ctx = canvas.getContext('2d');
+  const signalCtx = signalCanvas.getContext('2d');
+
+  const defaultView = {yaw: 0.12, pitch: -0.08, zoom: .86, center: [0, 0, 0]};
+  const view = {...defaultView};
+  let region = null;
+  let cameraMove = null;
+  const cameraDuration = 1200;
+  let selected = null;
+  let hovered = null;
+  let hoveredIdea = null;
+  let projected = [];
+  let projectedIdeas = [];
+  let spin = 0;
+  let drag = null;
+  let pendingFrame = false;
+  let glowTime = 0;
+  let lastTick = null;
+  let overlayOpen = false;
+  let destroyed = false;
+  let frameId = 0, pendingId = 0;
+  const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
+  let glowEnabled = !reducedMotion.matches;
+  const scene = {get view() { return view; }, get time() { return glowTime; }, get region() { return region; }};
+
+  const whiteGlow = glowSprite('#ffffff');
+  const whiteOrb = orbSprite('#ffffff');
+
+  // ---- graph-derived state (rebuilt by update) ----
+  let nodes, edges, regions, neighbors, pageOrbits, clusters, ideas, ideaOffsets, beadLinks, beadCount, hubs = [];
+  let clusterKey = '';
+  function setGraph(next) {
+    nodes = next.nodes;
+    edges = next.edges;
+    regions = structuredClone(next.regions);
+    // One continuous disc around the Home black hole. Each group is a wedge sized by its page count,
+    // and neighbouring wedges overlap a little so the map reads as one vault, not six islands.
+    const groupOrder = ['Knowledge', 'Projects', 'Decisions', 'Reference notes', 'Reviews', 'Plans'];
+    const rankOf = name => { const i = groupOrder.indexOf(name); return i < 0 ? 99 : i; };
+    const groupNames = Object.keys(regions).sort((a, b) => rankOf(a) - rankOf(b));
+    const groupWeights = groupNames.map(name => Math.max(1, nodes.filter(n => n.region === name).length) ** .6);
+    const weightSum = groupWeights.reduce((a, b) => a + b, 0);
+    const sectors = {};
+    let sweep = -Math.PI * groupWeights[0] / weightSum;
+    groupNames.forEach((name, g) => { const width = 2 * Math.PI * groupWeights[g] / weightSum; sectors[name] = {start: sweep, width}; sweep += width; });
+    const frac = x => x - Math.floor(x);
+    pageOrbits = nodes.map((node, i) => {
+      const sector = sectors[node.region];
+      const siblings = nodes.reduce((list, n, j) => { if (n.region === node.region) list.push(j); return list; }, []);
+      const slot = siblings.indexOf(i);
+      const u = frac(.5 + slot * .7548776662), v = frac(.5 + slot * .5698402910);
+      const angle = sector.start - sector.width * .16 + sector.width * 1.32 * u;
+      const radius = .34 + .72 * Math.sqrt(v);
+      const z = (frac(Math.sin(i * 12.9898 + 4.1) * 43758.5453) - .5) * .26;
+      return [radius * Math.cos(angle), radius * Math.sin(angle) * .9, z];
+    });
+    Object.entries(regions).forEach(([name, r]) => {
+      const own = pageOrbits.filter((_, i) => nodes[i].region === name);
+      const mid = sectors[name].start + sectors[name].width / 2;
+      r.center = own.length ? [0, 1, 2].map(axis => own.reduce((sum, p) => sum + p[axis], 0) / own.length) : [.7 * Math.cos(mid), .63 * Math.sin(mid), 0];
+      r.spread = r.spread.map(v => v * .76);
+    });
+    neighbors = nodes.map(() => []);
+    for (const [a, b] of edges) {
+      neighbors[a].push(b);
+      neighbors[b].push(a);
+    }
+    clusters = Object.entries(regions).map(([name, r], index) =>
+      ({name, ...r, particles: [], phase: index * 0.83, sprite: whiteGlow, orb: whiteOrb}));
+    // Ideas: every h2/h3 section of a page is one tiny orb fanning out from its page.
+    ideas = [];
+    nodes.forEach((node, page) => (node.ideas || []).forEach((title, k) => ideas.push({page, k, title})));
+    ideaOffsets = ideas.map(idea => {
+      const rng = seeded(idea.page * 7919 + idea.k * 104729 + 11);
+      const count = nodes[idea.page].ideas.length;
+      const y = 1 - 2 * (idea.k + .5) / count;
+      const ring = Math.sqrt(Math.max(0, 1 - y*y));
+      const angle = idea.k * 2.399963229728653 + rng() * 6.2832;
+      const reach = .03 + .11 * rng() ** 1.6;
+      return [ring*Math.cos(angle)*reach, y*reach*.85, ring*Math.sin(angle)*reach];
+    });
+    for (const cluster of clusters) {
+      let extent = .2;
+      const grow = p => { extent = Math.max(extent, Math.hypot(...p.map((v,a) => v - cluster.center[a]))); };
+      nodes.forEach((node, i) => { if (node.region === cluster.name) grow(pageOrbits[i]); });
+      ideas.forEach((idea, n) => { if (nodes[idea.page].region === cluster.name) grow(pageOrbits[idea.page].map((v,a) => v + ideaOffsets[n][a])); });
+      cluster.extent = regions[cluster.name].extent = extent;
+    }
+    // Light beads: small lights travelling along page links and idea spokes.
+    beadLinks = [
+      ...ideas.map((idea, n) => ({spoke: true, page: idea.page, idea: n})),
+      ...edges.map(([a, b]) => ({spoke: false, a, b})),
+    ];
+    beadCount = Math.min(320, beadLinks.length);
+    buildHubs();
+    // The lens only depends on the groups, so it is rebuilt (in the same WebGL context) only when they change.
+    const key = JSON.stringify(clusters.map(c => [c.name, c.center, c.spread]));
+    if (key !== clusterKey) { clusterKey = key; buildLens(); }
+  }
+
+  // ---- WebGL renderers ----
+  let skyRenderer = null;
+  try {
+    skyRenderer = createSkyRenderer(skyCanvas, scene);
+  } catch (error) {
+    console.error('Sky renderer unavailable', error);
+  }
+  let lensRenderer = null;
+  let liveCamera = null;
+  let liveVisibility = null;
+  function buildLens() {
+    const surface = lensRenderer?.surface;
+    lensRenderer?.dispose();
+    lensRenderer = null;
+    try {
+      lensRenderer = createLensRenderer(clusters, scene, surface ?? doc.createElement('canvas'));
+    } catch (error) {
+      console.error('Lensing unavailable', error);
+    }
+    if (lensRenderer && !surface) {
+      lensRenderer.surface.className = 'sbbh-lens';
+      lensRenderer.surface.setAttribute('aria-hidden', 'true');
+      signalCanvas.before(lensRenderer.surface);
+    }
+  }
+
+  // The whole map turns slowly in its own plane around the black hole.
+  function spinPos(p) {
+    const c = Math.cos(spin), s = Math.sin(spin);
+    return [p[0]*c - p[1]*s, p[0]*s + p[1]*c, p[2]];
+  }
+  function bobCalm() { return 1 - Math.max(0, Math.min(1, (view.zoom - 1.1) / .7)); }
+  function pageBase(index, time = glowTime) {
+    return pageOrbits[index].map((v,axis) => v + .006*bobCalm()*Math.sin(time*(.13+axis*.027)+index*1.71+axis*2.1));
+  }
+  function pageWorldPosition(index, time = glowTime) {
+    return spinPos(pageBase(index, time));
+  }
+  function projectPagePosition(index, camera, time = glowTime) {
+    return project(pageWorldPosition(index,time),camera);
+  }
+  function hash(n) {
+    n = Math.imul(n ^ 61, 0x27d4eb2d); n ^= n >>> 15; n = Math.imul(n, 0x2c1b3c6d); n ^= n >>> 12;
+    return (n >>> 0) / 4294967296;
+  }
+  function seeded(seed) { return randomSource(Math.floor(hash(seed) * 4294967296)); }
+  function ideaWorldPosition(n, time = glowTime) {
+    const base = pageBase(ideas[n].page, time), o = ideaOffsets[n];
+    return spinPos(base.map((v,axis) => v + o[axis] + .003*Math.sin(time*(.21+axis*.05)+n*1.3+axis)));
+  }
+  // Comets: bright heads with long fading tails on wide orbits outside the groups.
+  const comets = Array.from({length: 13}, (_, j) => {
+    const r = seeded(900 + j * 37);
+    return {radius: 1.22 + .5*r(), tilt: (r()-.5)*1.2, node: r()*6.2832, speed: (.07 + .09*r()) * (r() < .5 ? -1 : 1),
+            phase: r()*6.2832, tail: .65 + .7*r(), brightness: .5 + .5*r()};
+  });
+  function cometWorld(c, angle) {
+    const x = Math.cos(angle)*c.radius, y = Math.sin(angle)*c.radius*.94;
+    const y1 = y*Math.cos(c.tilt), z1 = y*Math.sin(c.tilt);
+    const cn = Math.cos(c.node), sn = Math.sin(c.node);
+    return [x*cn - y1*sn, x*sn + y1*cn, z1];
+  }
+
+  // ---- group labels ----
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  function buildHubs() {
+    hubs = clusters.map(cluster => {
+      const button = make('button', 'sbbh-hub', {type: 'button'});
+      const dot = make('span', 'sbbh-hub-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      const name = make('span', 'sbbh-hub-name', {textContent: cluster.name});
+      const amount = ideas.filter(idea => nodes[idea.page].region === cluster.name).length;
+      const count = make('span', 'sbbh-hub-count',
+        {textContent: amount ? plural(amount, 'idea') : plural(nodes.filter(n => n.region === cluster.name).length, 'page')});
+      button.append(dot, name, count);
+      // plain listener: it goes away with the button when the labels are rebuilt
+      button.addEventListener('click', () => {
+        select(null);
+        onSelect?.(null, {index: null, idea: null, event: null});
+        focusRegion(cluster.name, 'hub');
+      });
+      return {button, cluster};
+    });
+    hubLayer.replaceChildren(...hubs.map(hub => hub.button));
+  }
+
+  function focusRegion(name, source = 'api') {
+    if (region === name) return;
+    const startVisibility = new Map(clusters.map(cluster => [cluster.name, regionOpacity(cluster.name)]));
+    const startHubs = hubOpacity();
+    region = name;
+    hovered = null;
+    hoveredIdea = null;
+    const destination = name === null ? defaultView : {
+      center: spinPos(regions[name].center),
+      zoom: Math.min(3.25, 0.9 / regions[name].extent),
+    };
+    cameraMove = null;
+    if (reducedMotion.matches) {
+      Object.assign(view, destination);
+    } else {
+      const targetView = {...view, ...destination};
+      for (const angle of ['yaw', 'pitch']) {
+        const delta = targetView[angle] - view[angle];
+        targetView[angle] = view[angle] + Math.atan2(Math.sin(delta), Math.cos(delta));
+      }
+      cameraMove = {
+        start: performance.now(),
+        fraction: 0,
+        origin: {...view},
+        destination: targetView,
+        startVisibility,
+        startHubs,
+      };
+    }
+    onRegionChange?.(name, source);
+    draw();
+  }
+
+  function flyHome() {
+    const destination = {...defaultView, zoom: 1.23};
+    if (reducedMotion.matches) Object.assign(view, destination);
+    else cameraMove = {start: performance.now(), fraction: 0, origin: {...view, center: [...view.center]}, destination,
+      startVisibility: new Map(clusters.map(c => [c.name, regionOpacity(c.name)])), startHubs: hubOpacity()};
+    draw();
+  }
+
+  function glowSprite(color) {
+    const sprite = doc.createElement('canvas');
+    sprite.width = sprite.height = 24;
+    const brush = sprite.getContext('2d');
+    const gradient = brush.createRadialGradient(12, 12, 0, 12, 12, 12);
+    gradient.addColorStop(0, color + 'aa');
+    gradient.addColorStop(0.28, color + '70');
+    gradient.addColorStop(0.58, color + '25');
+    gradient.addColorStop(1, color + '00');
+    brush.fillStyle = gradient;
+    brush.fillRect(0, 0, 24, 24);
+    return sprite;
+  }
+
+  function orbSprite(color) {
+    const sprite = doc.createElement('canvas');
+    sprite.width = sprite.height = 64;
+    const brush = sprite.getContext('2d');
+    const body = brush.createRadialGradient(23, 21, 2, 32, 32, 29);
+    body.addColorStop(0, '#ffffff');
+    body.addColorStop(0.14, '#ffffff');
+    body.addColorStop(0.38, color);
+    body.addColorStop(0.80, color + 'a8');
+    body.addColorStop(1, '#242424');
+    brush.beginPath();
+    brush.arc(32, 32, 29, 0, Math.PI * 2);
+    brush.fillStyle = body;
+    brush.fill();
+    brush.strokeStyle = color;
+    brush.lineWidth = 1.4;
+    brush.stroke();
+    return sprite;
+  }
+
+  function glowWave(distance, phase) {
+    return Math.max(0, Math.cos(distance * 3.1 - glowTime * 0.86 + phase)) ** 12;
+  }
+
+  function project(position, camera) {
+    const x = position[0] - view.center[0];
+    const y = position[1] - view.center[1];
+    const z = position[2] - view.center[2];
+    const {cy, sy, cp, sp, width, height} = camera;
+    const rx = x * cy - z * sy;
+    const rz = x * sy + z * cy;
+    const ry = y * cp - rz * sp;
+    const depth = y * sp + rz * cp;
+    const perspective = 3.4 / (3.4 - depth);
+    const scale = Math.min(width, height) * 0.46 * view.zoom * perspective;
+    return {x: width / 2 + rx * scale, y: height / 2 + ry * scale, depth,
+            perspective};
+  }
+
+  function smoothRange(value, start, end) {
+    const t = Math.min(1, Math.max(0, (value - start) / (end - start)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function regionOpacity(name) {
+    const target = !region || name === region ? 1 : 0;
+    if (!cameraMove) return target;
+    const fade = smoothRange(cameraMove.fraction, 0.12, 0.82);
+    const origin = cameraMove.startVisibility.get(name) ?? target;
+    return origin + (target - origin) * fade;
+  }
+
+  function hubOpacity() {
+    const target = region ? 0 : 1;
+    if (!cameraMove) return target * (1 - smoothRange(view.zoom, 1.5, 2.2));
+    const fade = region
+      ? smoothRange(cameraMove.fraction, 0.05, 0.36)
+      : smoothRange(cameraMove.fraction, 0.60, 0.96);
+    return cameraMove.startHubs + (target - cameraMove.startHubs) * fade;
+  }
+
+  function draw() {
+    if (destroyed) return;
+    const {width, height} = canvas.getBoundingClientRect();
+    const dpr = win.devicePixelRatio || 1;
+    const pxWidth = Math.round(width * dpr), pxHeight = Math.round(height * dpr);
+    if (canvas.width !== pxWidth || canvas.height !== pxHeight) {
+      canvas.width = pxWidth;
+      canvas.height = pxHeight;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const camera = {width, height, cy: Math.cos(view.yaw), sy: Math.sin(view.yaw),
+                    cp: Math.cos(view.pitch), sp: Math.sin(view.pitch)};
+    skyCanvas.hidden = !skyRenderer?.(camera);
+    if (signalCanvas.width !== pxWidth || signalCanvas.height !== pxHeight) {
+      signalCanvas.width = pxWidth;
+      signalCanvas.height = pxHeight;
+      signalCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    const points = nodes.map((node, i) => {
+      const point = projectPagePosition(i, camera);
+      return {...point, i, radius: (4 + Math.sqrt(node.degree) * .8) * point.perspective};
+    });
+    const ideaPoints = ideas.map((idea, n) => ({...project(ideaWorldPosition(n), camera), n, i: idea.page}));
+    const visibility = new Map(clusters.map(cluster => [cluster.name, regionOpacity(cluster.name)]));
+    liveCamera = camera;
+    liveVisibility = visibility;
+    const lensLayer = lensRenderer?.(camera, visibility, nodes[selected]?.region);
+    hubLayer.classList.remove('sbbh-lensed');
+    if (core) {
+      const home = project([0,0,0],camera);
+      const size = Math.max(44,2*lensRadius*Math.min(width,height)*.46*view.zoom*home.perspective);
+      core.style.left = home.x+'px'; core.style.top = home.y+'px'; core.style.width = size+'px'; core.style.height = size+'px';
+      core.hidden = !!region||!!cameraMove||overlayOpen;
+    }
+    drawParticles(camera, visibility, !!lensLayer);
+
+    const adjacent = new Set(neighbors[selected] || []);
+    const focusOf = i => selected === null ? 1 : i === selected ? 1 : adjacent.has(i) ? .7 : .32;
+    // Spokes from each page to its ideas: the thin star shapes.
+    for (const cluster of clusters) {
+      const opacity = visibility.get(cluster.name);
+      if (!opacity) continue;
+      const quiet = new Path2D(), lit = new Path2D();
+      for (const p of ideaPoints) {
+        if (nodes[p.i].region !== cluster.name) continue;
+        const from = points[p.i], path = p.i === selected || p.i === hovered ? lit : quiet;
+        path.moveTo(from.x, from.y);
+        path.lineTo(p.x, p.y);
+      }
+      ctx.lineWidth = .6;
+      ctx.strokeStyle = '#d4d4d4';
+      ctx.globalAlpha = opacity * (selected === null ? .17 : .07);
+      ctx.stroke(quiet);
+      ctx.lineWidth = .9;
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = opacity * .6;
+      ctx.stroke(lit);
+    }
+    // Links between pages.
+    for (const [a, b] of edges) {
+      const opacity = Math.min(visibility.get(nodes[a].region), visibility.get(nodes[b].region));
+      if (opacity === 0) continue;
+      const active = a === selected || b === selected;
+      ctx.beginPath();
+      ctx.moveTo(points[a].x, points[a].y);
+      ctx.lineTo(points[b].x, points[b].y);
+      ctx.strokeStyle = active ? '#ffffff' : '#bdbdbd';
+      ctx.globalAlpha = opacity * (active ? .62 : selected === null ? .075 : .035);
+      ctx.lineWidth = active ? 1.1 : .55;
+      ctx.stroke();
+    }
+
+    drawMotion(camera, points, ideaPoints, visibility);
+    // The GPU surface is visible directly. Keep page markers and labels crisp
+    // on this separate overlay, without copying GPU pixels into Canvas each frame.
+    if (lensLayer) maskShadows(ctx, camera);
+
+    projected = points.filter(p => !region || nodes[p.i].region === region).sort((a,b) => a.depth-b.depth);
+    projectedIdeas = ideaPoints.filter(p => !region || nodes[p.i].region === region);
+    const reveal = cameraMove ? smoothRange(cameraMove.fraction, 0.57, 0.97) : 1;
+    const sizeBoost = Math.sqrt(Math.sqrt(view.zoom));
+    if (reveal > 0) {
+      // Ideas: tiny white points, batched into four brightness bands.
+      const bands = Array.from({length: 4}, () => new Path2D());
+      for (const p of projectedIdeas) {
+        if (p.n === hoveredIdea) continue;
+        const r = Math.max(.55, .95 * Math.sqrt(p.perspective) * sizeBoost);
+        const twinkle = .5 + .5 * Math.sin(glowTime * (.55 + (p.n % 7) * .1) + p.n);
+        const band = (focusOf(p.i) > .5 ? 2 : 0) + (twinkle > .55 ? 1 : 0);
+        bands[band].moveTo(p.x + r, p.y);
+        bands[band].arc(p.x, p.y, r, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = '#ffffff';
+      bands.forEach((path, b) => { ctx.globalAlpha = reveal * [.22, .38, .62, .9][b]; ctx.fill(path); });
+      // Pages: slightly larger stars with a soft glow.
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of projected) {
+        const active = p.i === selected || p.i === hovered;
+        const o = reveal * focusOf(p.i);
+        const coreSize = (active ? 2.5 : 1.55) * Math.sqrt(p.perspective) * sizeBoost;
+        const reach = coreSize * (active ? 7 : 5.5);
+        ctx.globalAlpha = o * .5;
+        ctx.drawImage(whiteGlow, p.x - reach, p.y - reach, reach * 2, reach * 2);
+        ctx.globalAlpha = o;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, coreSize, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const lit = hoveredIdea === null ? null : projectedIdeas.find(q => q.n === hoveredIdea);
+      if (lit) {
+        ctx.globalAlpha = reveal;
+        ctx.drawImage(whiteGlow, lit.x - 13, lit.y - 13, 26, 26);
+        ctx.beginPath();
+        ctx.arc(lit.x, lit.y, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    ctx.globalAlpha = 1;
+    const hubLight = hubOpacity();
+    hubLayer.hidden = hubLight === 0 || overlayOpen;
+    hubLayer.inert = !!cameraMove || !!region;
+    hubLayer.style.opacity = hubLight;
+    if (hubLight > 0) positionHubs(camera);
+    const ideaLabel = hoveredIdea === null ? null : projectedIdeas.find(p => p.n === hoveredIdea);
+    const label = ideaLabel || projected.find(point => point.i === (hovered ?? selected));
+    if (label && !cameraMove) {
+      const font = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
+      const name = ideaLabel ? ideas[hoveredIdea].title : nodes[label.i].title;
+      const sub = ideaLabel ? nodes[label.i].title : '';
+      ctx.font = '500 12px ' + font;
+      let box = ctx.measureText(name).width;
+      ctx.font = '400 11px ' + font;
+      if (sub) box = Math.max(box, ctx.measureText(sub).width);
+      box = Math.min(width - 12, box + 24);
+      const tall = sub ? 42 : 28;
+      const lift = ideaLabel ? 12 : label.radius;
+      const x = Math.min(Math.max(6, label.x - box / 2), width - box - 6);
+      const y = Math.max(4, Math.min(height - tall - 4, label.y - lift - tall - 8));
+      ctx.beginPath();
+      ctx.roundRect(x, y, box, tall, 12);
+      ctx.fillStyle = 'rgba(18, 18, 20, .86)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, .14)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#efefef';
+      ctx.font = '500 12px ' + font;
+      ctx.fillText(name, x + 12, y + 18, box - 24);
+      if (sub) {
+        ctx.fillStyle = '#9a9a9a';
+        ctx.font = '400 11px ' + font;
+        ctx.fillText(sub, x + 12, y + 33, box - 24);
+      }
+    }
+  }
+
+  function maskShadows(context, camera) {
+    context.save();
+    context.globalCompositeOperation = 'destination-out';
+    const p = project([0,0,0], camera);
+    context.globalAlpha=1;
+    context.beginPath();
+    context.arc(p.x,p.y,lensRadius*Math.min(camera.width,camera.height)*.46*view.zoom*p.perspective,0,Math.PI*2);
+    context.fill();
+    context.restore();
+  }
+
+  // Light beads on links, and comets on wide orbits around the outside.
+  function drawMotion(camera, points, ideaPoints, visibility) {
+    const scale = win.devicePixelRatio || 1;
+    signalCtx.clearRect(0, 0, signalCanvas.width / scale, signalCanvas.height / scale);
+    signalCtx.globalCompositeOperation = 'lighter';
+    signalCtx.fillStyle = '#ffffff';
+    signalCtx.strokeStyle = '#ffffff';
+    for (let j = 0; j < beadCount; j++) {
+      const duration = 2.6 + 2.8 * hash(j * 3 + 1);
+      const t = glowTime / duration + hash(j * 3 + 2);
+      const cycle = Math.floor(t), f = t - cycle;
+      const link = beadLinks[Math.floor(hash(j * 7919 + cycle * 104729) * beadLinks.length)];
+      let start, end, opacity, touches;
+      if (link.spoke) {
+        opacity = visibility.get(nodes[link.page].region);
+        [start, end] = hash(j + cycle * 31) < .5 ? [points[link.page], ideaPoints[link.idea]] : [ideaPoints[link.idea], points[link.page]];
+        touches = link.page === selected;
+      } else {
+        opacity = Math.min(visibility.get(nodes[link.a].region), visibility.get(nodes[link.b].region));
+        [start, end] = hash(j + cycle * 31) < .5 ? [points[link.a], points[link.b]] : [points[link.b], points[link.a]];
+        touches = link.a === selected || link.b === selected;
+      }
+      if (!opacity) continue;
+      const alpha = opacity * Math.sin(Math.PI * f) * (selected === null || touches ? .85 : .2);
+      const x = start.x + (end.x - start.x) * f, y = start.y + (end.y - start.y) * f;
+      const back = Math.max(0, f - .08);
+      signalCtx.globalAlpha = alpha * .45;
+      signalCtx.lineWidth = .8;
+      signalCtx.beginPath();
+      signalCtx.moveTo(start.x + (end.x - start.x) * back, start.y + (end.y - start.y) * back);
+      signalCtx.lineTo(x, y);
+      signalCtx.stroke();
+      signalCtx.globalAlpha = alpha * .55;
+      signalCtx.drawImage(whiteGlow, x - 5, y - 5, 10, 10);
+      signalCtx.globalAlpha = alpha;
+      signalCtx.beginPath();
+      signalCtx.arc(x, y, .95, 0, Math.PI * 2);
+      signalCtx.fill();
+    }
+    const cometLight = hubOpacity();
+    if (cometLight > 0) for (const comet of comets) {
+      const head = comet.phase + comet.speed * glowTime;
+      const direction = Math.sign(comet.speed), steps = 28;
+      let previous = null;
+      for (let k = 0; k <= steps; k++) {
+        const p = project(cometWorld(comet, head - direction * comet.tail * k / steps), camera);
+        if (previous) {
+          const fade = (1 - k / steps) ** 1.7;
+          signalCtx.globalAlpha = cometLight * comet.brightness * fade * .8;
+          signalCtx.lineWidth = .35 + 1.5 * fade;
+          signalCtx.beginPath();
+          signalCtx.moveTo(previous.x, previous.y);
+          signalCtx.lineTo(p.x, p.y);
+          signalCtx.stroke();
+        }
+        previous = p;
+      }
+      const h = project(cometWorld(comet, head), camera);
+      signalCtx.globalAlpha = cometLight * comet.brightness;
+      signalCtx.drawImage(whiteGlow, h.x - 11, h.y - 11, 22, 22);
+      signalCtx.beginPath();
+      signalCtx.arc(h.x, h.y, 1.7, 0, Math.PI * 2);
+      signalCtx.fill();
+    }
+    signalCtx.globalAlpha = 1;
+    signalCtx.globalCompositeOperation = 'source-over';
+    if (lensRenderer && liveCamera) maskShadows(signalCtx, liveCamera, liveVisibility);
+  }
+
+  function drawParticles(camera, visibility, lensed) {
+    if (lensed) return;
+    const {width, height} = camera;
+    const zoomScale = Math.sqrt(view.zoom);
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (const cluster of clusters) {
+      const visible = visibility.get(cluster.name);
+      if (visible === 0) continue;
+      const center = project(spinPos(cluster.center), camera);
+      const dimmed = selected !== null && nodes[selected].region !== cluster.name;
+      const radius = Math.min(width, height) * 0.29 * view.zoom * center.perspective;
+      const ambient = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, radius);
+      ambient.addColorStop(0, '#ffffff12');
+      ambient.addColorStop(0.38, '#ffffff06');
+      ambient.addColorStop(1, '#ffffff00');
+      ctx.globalAlpha = visible * (dimmed ? 0.45 : 1) * (0.70 + 0.30 * Math.sin(glowTime * 0.58 + cluster.phase) ** 2);
+      ctx.fillStyle = ambient;
+      ctx.fillRect(center.x - radius, center.y - radius, radius * 2, radius * 2);
+    }
+
+    for (const cluster of clusters) {
+      const visible = visibility.get(cluster.name);
+      if (visible === 0) continue;
+      const dimmed = selected !== null && nodes[selected].region !== cluster.name;
+      const opacity = visible * (dimmed ? 0.44 : 1);
+      const cores = Array.from({length: 5}, () => new Path2D());
+      const highlights = new Path2D();
+      for (const particle of cluster.particles) {
+        const {x, y, perspective} = project(particle.position, camera);
+        const radius = Math.max(0.65, particle.size * perspective * zoomScale);
+        const wave = glowWave(particle.distance, cluster.phase);
+        const halo = radius * (2.8 + wave * 3.5);
+        if (x < -halo || x > width + halo || y < -halo || y > height + halo) continue;
+        ctx.globalAlpha = opacity * (0.20 + wave * 0.75);
+        ctx.drawImage(cluster.sprite, x - halo, y - halo, halo * 2, halo * 2);
+
+        const coreRing = cores[Math.min(4, Math.floor((particle.intensity * 0.55 + wave * 0.45) * 5))];
+        coreRing.moveTo(x + radius, y);
+        coreRing.arc(x, y, radius, 0, 2 * Math.PI);
+        if (radius > 1.25) {
+          const hx = x - radius * 0.25, hy = y - radius * 0.3;
+          highlights.moveTo(hx + radius * 0.30, hy);
+          highlights.arc(hx, hy, radius * 0.30, 0, 2 * Math.PI);
+        }
+      }
+      ctx.fillStyle = '#ffffff';
+      cores.forEach((path, i) => {
+        ctx.globalAlpha = opacity * Math.min(1, 0.53 + i * 0.15);
+        ctx.fill(path);
+      });
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = opacity * 0.75;
+      ctx.fill(highlights);
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function queueDraw() {
+    if (pendingFrame || destroyed) return;
+    pendingFrame = true;
+    pendingId = win.requestAnimationFrame(() => {
+      pendingFrame = false;
+      draw();
+    });
+  }
+
+  function positionHubs(camera) {
+    for (const {button, cluster} of hubs) {
+      const point = project(spinPos(cluster.center), camera);
+      button.style.left = Math.min(camera.width - 60, Math.max(60, point.x)) + 'px';
+      button.style.top = Math.min(camera.height - 70, Math.max(70, point.y)) + 'px';
+      button.style.zIndex = Math.round(point.depth * 100 + 100);
+      const radius = lensRadius * Math.min(camera.width, camera.height) * 0.46 * view.zoom * point.perspective;
+      const hitSize = Math.max(44, radius * 2);
+      button.style.setProperty('--shadow-size', 2 * radius + 'px');
+      button.style.setProperty('--hub-hit', hitSize + 'px');
+      button.style.setProperty('--hub-label-y', Math.max(41, hitSize / 2 + radius + 7) + 'px');
+    }
+  }
+
+  function select(index) {
+    selected = index;
+    hovered = null;
+    hoveredIdea = null;
+    if (index !== null) focusRegion(nodes[index].region, 'select');
+    draw();
+  }
+  function clearSelection() {
+    if (selected === null) return;
+    select(null);
+    onSelect?.(null, {index: null, idea: null, event: null});
+  }
+
+  function pick(event) {
+    if (cameraMove) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    let best = null;
+    for (const p of projected) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d <= p.radius + 4 + view.zoom * 2 && (!best || d < best.d)) best = {d, page: p.i, idea: null};
+    }
+    for (const p of projectedIdeas) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d <= 6 + view.zoom * 2 && (!best || d < best.d - 1)) best = {d, page: p.i, idea: p.n};
+    }
+    return best;
+  }
+  function zoom(factor) {
+    if (cameraMove) return;
+    view.zoom = Math.max(0.55, Math.min(3.25, view.zoom * factor));
+    draw();
+  }
+
+  on(canvas, 'pointerdown', event => {
+    if (cameraMove || drag || event.button !== 0) return;
+    drag = {id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, hit: pick(event)};
+    canvas.setPointerCapture(event.pointerId);
+  });
+  on(canvas, 'pointermove', event => {
+    if (drag) {
+      if (event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      view.yaw += dx * 0.008;
+      view.pitch += dy * 0.008;
+      Object.assign(drag, {x: event.clientX, y: event.clientY, moved: true});
+      hovered = null;
+      hoveredIdea = null;
+      canvas.classList.add('dragging');
+    } else {
+      const hit = pick(event);
+      hovered = hit?.page ?? null;
+      hoveredIdea = hit?.idea ?? null;
+    }
+    queueDraw();
+  });
+  function endDrag(event) {
+    if (drag?.id !== event.pointerId) return;
+    const clicked = event.type === 'pointerup' && !drag.moved;
+    const hit = drag.hit;
+    drag = null;
+    canvas.classList.remove('dragging');
+    if (!clicked) return;
+    const index = hit?.page ?? null;
+    if (readingPanel) select(index);
+    onSelect?.(index === null ? null : nodes[index], {index, idea: hit?.idea != null ? ideas[hit.idea] : null, event});
+  }
+  on(canvas, 'pointerup', endDrag);
+  on(canvas, 'pointercancel', endDrag);
+  on(canvas, 'lostpointercapture', endDrag);
+  on(canvas, 'pointerleave', () => { hovered = null; hoveredIdea = null; draw(); });
+  on(canvas, 'wheel', event => {
+    event.preventDefault();
+    zoom(Math.exp(-Math.max(-180, Math.min(180, event.deltaY)) * 0.0025));
+  }, {passive: false});
+  on(reducedMotion, 'change', event => {
+    glowEnabled = !event.matches;
+    lastTick = null;
+    onMotionChange?.(glowEnabled);
+  });
+  let mapVisible = true;
+  const visibilityWatch = new win.IntersectionObserver(entries => {
+    mapVisible = entries[0].isIntersecting;
+    lastTick = null;
+  });
+  visibilityWatch.observe(canvas);
+  const sizeWatch = new win.ResizeObserver(() => draw());
+  sizeWatch.observe(canvas);
+
+  const fpsMeter = {frames: 0, since: null};
+  function countFrame(now) {
+    fpsMeter.frames++;
+    fpsMeter.since ??= now;
+    if (now - fpsMeter.since < 500) return;
+    onFps?.(Math.round(fpsMeter.frames * 1000 / (now - fpsMeter.since)));
+    fpsMeter.frames = 0; fpsMeter.since = now;
+  }
+  function animate(now) {
+    if (destroyed) return;
+    countFrame(now);
+    if (cameraMove) {
+      const {start, origin, destination} = cameraMove;
+      const fraction = Math.max(0, Math.min(1, (now - start) / cameraDuration));
+      cameraMove.fraction = fraction;
+      const eased = fraction ** 3 * (10 - 15 * fraction + 6 * fraction ** 2);
+      const mix = (from, to) => from + (to - from) * eased;
+      view.center = origin.center.map((value, axis) => mix(value, destination.center[axis]));
+      view.zoom = mix(origin.zoom, destination.zoom);
+      view.yaw = mix(origin.yaw, destination.yaw);
+      view.pitch = mix(origin.pitch, destination.pitch);
+      if (fraction === 1) cameraMove = null;
+      queueDraw();
+    }
+    if (glowEnabled && !doc.hidden && mapVisible) {
+      if (lastTick === null) lastTick = now;
+      const step = Math.max(0, Math.min(0.1, (now - lastTick) / 1000));
+      glowTime += step;
+      if (!region && selected === null && !drag && !cameraMove && !overlayOpen && hovered === null && hoveredIdea === null && view.zoom < 1.4) spin += step * .035;
+      lastTick = now;
+      // One frame rebuilds moving page positions, hit targets, connection
+      // endpoints, sky, and plasma with the same time value.
+      if (!pendingFrame) draw();
+    } else {
+      lastTick = null;
+    }
+    frameId = win.requestAnimationFrame(animate);
+  }
+
+  setGraph(graph);
+  releaseSpaceSkyCanvas();
+  draw();
+  frameId = win.requestAnimationFrame(animate);
+
+  return {
+    // New notes, links or groups: keeps the WebGL contexts and camera, swaps the data.
+    update(next) {
+      const path = selected === null ? null : nodes[selected]?.path;
+      setGraph(next);
+      selected = path == null ? null : nodes.findIndex(n => n.path === path);
+      if (selected < 0) selected = null;
+      hovered = null;
+      hoveredIdea = null;
+      if (region !== null && !regions[region]) { region = null; cameraMove = null; Object.assign(view, defaultView); onRegionChange?.(null, 'update'); }
+      draw();
+    },
+    resize: () => draw(),
+    resetCamera() {
+      if (region) { clearSelection(); focusRegion(null, 'api'); return; }
+      clearSelection();
+      cameraMove = null;
+      Object.assign(view, defaultView);
+      draw();
+    },
+    select,
+    focusRegion: name => focusRegion(name, 'api'),
+    zoomBy: zoom,
+    flyHome,
+    setOverlayOpen(open) { overlayOpen = open; draw(); },
+    setMotion(enabled) { glowEnabled = enabled; lastTick = null; },
+    hubButton: name => hubs.find(hub => hub.cluster.name === name)?.button,
+    get region() { return region; },
+    get selected() { return selected; },
+    get motion() { return glowEnabled; },
+    get moving() { return !!cameraMove; },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      events.abort();
+      win.cancelAnimationFrame(frameId);
+      win.cancelAnimationFrame(pendingId);
+      visibilityWatch.disconnect();
+      sizeWatch.disconnect();
+      for (const renderer of [skyRenderer, lensRenderer]) {
+        if (!renderer) continue;
+        renderer.dispose();
+        renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+      const surfaces = [...created, ...(lensRenderer ? [lensRenderer.surface] : [])];
+      for (const el of surfaces) {
+        if (el instanceof win.HTMLCanvasElement) el.width = el.height = 0;
+        el.remove();
+      }
+      skyRenderer = lensRenderer = null;
+      hubs = [];
+      container.classList.remove('sbbh');
+    },
+  };
+}
+
+// The Home dashboard: four number tiles and three small charts built from the map's graph.
+// Shared by the web page (src/app.mjs) and the Obsidian plugin (obsidian/dashboard-panel.ts).
+const dayMs = 864e5;
+const dayKey = t => { const d = new Date(t); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+const touched = node => { const t = Date.parse(node.updated); return Number.isFinite(t) ? t + 12 * 3600e3 : node.modified; };
+
+// Numbers roll up from zero when Home opens.
+function countUpNumber(element, value, duration = 900) {
+  const win = element.ownerDocument.defaultView;
+  const start = win.performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - start) / duration), eased = 1 - (1 - t) ** 3;
+    element.textContent = Math.round(value * eased).toLocaleString();
+    if (t < 1 && element.isConnected) win.requestAnimationFrame(step);
+  };
+  element.textContent = '0';
+  win.requestAnimationFrame(step);
+}
+
+function hideDashboardTip(els) { els.tip.hidden = true; }
+
+let chartLabels = 0;
+
+/**
+ * els: {panel, date, kpis, activity, groups, connected, tip}: elements to fill (panel is the scrolling box).
+ * graph: {nodes, edges, regions}. options: {countUp, onGroup(name), onNote(index)}.
+ */
+function renderHomeDashboard(els, graph, {countUp = false, onGroup, onNote} = {}) {
+  const doc = els.panel.ownerDocument;
+  const {nodes, edges, regions} = graph;
+  const clusters = Object.keys(regions).map(name => ({name}));
+  const ideas = [];
+  nodes.forEach((node, page) => (node.ideas || []).forEach((title, k) => ideas.push({page, k, title})));
+  const tip = (event, title, detail) => {
+    const panel = els.panel.getBoundingClientRect();
+    els.tip.replaceChildren(doc.createTextNode(title), Object.assign(doc.createElement('small'), {textContent: detail}));
+    els.tip.hidden = false;
+    const x = Math.min(event.clientX - panel.left + 12, panel.width - els.tip.offsetWidth - 8);
+    els.tip.style.left = x + 'px';
+    els.tip.style.top = (event.clientY - panel.top + els.panel.scrollTop - els.tip.offsetHeight - 10) + 'px';
+  };
+  const hide = () => hideDashboardTip(els);
+
+  const now = Date.now();
+  const weekAgo = now - 7 * dayMs;
+  const fresh = nodes.filter(n => touched(n) >= weekAgo).length;
+  els.date.textContent = new Date(now).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+  const byGroup = clusters.map(c => c.name);
+  const perGroup = fn => byGroup.map(name => fn(name)).sort((a, b) => a - b);
+  // Each tile: big number, label, detail, a quiet chip, and mini bars (lighter to stronger) from real counts.
+  const kpi = (value, label, detail, chip, bars, color, barsLabel) => {
+    const tile = Object.assign(doc.createElement('div'), {className: 'kpi'});
+    tile.style.setProperty('--kpi', color);
+    const spark = Object.assign(doc.createElement('div'), {className: 'spark', title: barsLabel});
+    const top = Math.max(1, ...bars);
+    bars.forEach((v, k) => { const bar = doc.createElement('i'); bar.style.height = Math.max(6, 100 * v / top) + '%'; bar.style.opacity = (.55 + .45 * k / Math.max(1, bars.length - 1)).toFixed(2); bar.style.setProperty('--j', k); spark.append(bar); });
+    const number = Object.assign(doc.createElement('b'), {textContent: value.toLocaleString()});
+    if (countUp) countUpNumber(number, value);
+    tile.append(number,
+      Object.assign(doc.createElement('span'), {textContent: label}),
+      Object.assign(doc.createElement('small'), {textContent: detail}),
+      Object.assign(doc.createElement('em'), {className: 'chip', textContent: chip}), spark);
+    tile.style.setProperty('--i', kpiCount++);
+    return tile;
+  };
+  let kpiCount = 0;
+  const lastWeek = Array.from({length: 7}, (_, i) => now - (6 - i) * dayMs).map(t => nodes.filter(n => dayKey(touched(n)) === dayKey(t)).length);
+  const added = nodes.filter(n => { const t = Date.parse(n.created); return Number.isFinite(t) && t >= weekAgo; }).length;
+  els.kpis.replaceChildren(
+    kpi(nodes.length, 'Pages', `in ${clusters.length} groups`, added ? `+${added} new` : `${clusters.length} groups`,
+      perGroup(name => nodes.filter(n => n.region === name).length), 'var(--c-pages)', 'Pages per group'),
+    kpi(ideas.length, 'Ideas', 'sections across all pages', `${(ideas.length / Math.max(1, nodes.length)).toFixed(1)} / page`,
+      perGroup(name => ideas.filter(idea => nodes[idea.page].region === name).length), 'var(--c-ideas)', 'Ideas per group'),
+    kpi(edges.length, 'Links', 'between pages', `${(2 * edges.length / Math.max(1, nodes.length)).toFixed(1)} / page`,
+      perGroup(name => edges.filter(([a, b]) => nodes[a].region === name || nodes[b].region === name).length), 'var(--c-links)', 'Links touching each group'),
+    kpi(fresh, 'Updated this week', 'pages changed in 7 days', `${Math.round(100 * fresh / Math.max(1, nodes.length))}%`,
+      lastWeek, 'var(--c-updates)', 'Pages updated per day, last 7 days'));
+
+  // Pages updated per day, last 30 days: one series, columns anchored to the baseline.
+  const days = Array.from({length: 30}, (_, i) => now - (29 - i) * dayMs);
+  const counts = days.map(t => nodes.filter(n => dayKey(touched(n)) === dayKey(t)).length);
+  const box = els.activity;
+  const width = Math.max(240, box.clientWidth), height = 210, left = 22, bottom = 18, top = 6;
+  const max = Math.max(2, ...counts), step = Math.ceil(max / 2);
+  const ceiling = step * 2, plotW = width - left, plotH = height - bottom - top;
+  const gap = 2, barW = (plotW - gap * 29) / 30;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = doc.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('role', 'img');
+  // The chart's name is hidden text, not aria-label: apps like Obsidian turn aria-label into hover tooltips.
+  const chartLabel = Object.assign(doc.createElement('span'), {className: 'sbbh-sr', id: `sbbh-chart-label-${++chartLabels}`,
+    textContent: `Pages updated per day over the last 30 days; ${counts.reduce((a, b) => a + b, 0)} updates in total, most in one day ${max}.`});
+  svg.setAttribute('aria-labelledby', chartLabel.id);
+  const el = (name, attrs, text, parent = svg) => { const e = doc.createElementNS(svgNS, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; parent.append(e); return e; };
+  const defs = el('defs', {});
+  for (const [id, from, to] of [['bar-fill', '#c58dff', '#9a45ff'], ['bar-hover', '#dcb8ff', '#b06cff']]) {
+    const g = el('linearGradient', {id, x1: 0, y1: 0, x2: 0, y2: 1}, null, defs);
+    el('stop', {offset: '0', 'stop-color': from}, null, g);
+    el('stop', {offset: '1', 'stop-color': to}, null, g);
+  }
+  for (const tick of [0, step, ceiling]) {
+    const y = top + plotH - plotH * tick / ceiling;
+    el('line', {class: 'grid', x1: left, x2: width, y1: y, y2: y});
+    el('text', {x: 0, y: y + 3}, tick);
+  }
+  const fmt = t => new Date(t).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+  [[0, 'start'], [15, 'middle'], [29, 'end']].forEach(([i, anchor]) =>
+    el('text', {x: left + i * (barW + gap) + (anchor === 'start' ? 0 : anchor === 'end' ? barW : barW / 2), y: height - 4, 'text-anchor': anchor}, fmt(days[i])));
+  counts.forEach((count, i) => {
+    const x = left + i * (barW + gap);
+    const hit = el('rect', {class: 'hit', x, y: top, width: barW + gap, height: plotH, fill: 'transparent'});
+    if (count) {
+      const h = Math.max(3, plotH * count / ceiling), y = top + plotH - h, r = Math.min(4, barW / 2, h);
+      el('path', {class: 'bar', style: `--j:${i}`, d: `M${x},${top + plotH}V${y + r}Q${x},${y} ${x + r},${y}H${x + barW - r}Q${x + barW},${y} ${x + barW},${y + r}V${top + plotH}Z`});
+    }
+    hit.addEventListener('pointermove', event => tip(event, `${count} ${count === 1 ? 'page' : 'pages'}`, fmt(days[i])));
+    hit.addEventListener('pointerleave', hide);
+  });
+  box.replaceChildren(chartLabel, svg);
+
+  // Ideas by group and most connected pages: one series each, labelled bars.
+  const barRow = (name, value, maxValue, detail, onClick) => {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    const track = Object.assign(doc.createElement('span'), {className: 'track'});
+    track.append(Object.assign(doc.createElement('span'), {className: 'fill', style: `width:${Math.max(2, 100 * value / maxValue)}%`}));
+    button.append(Object.assign(doc.createElement('span'), {className: 'name', textContent: name}),
+      Object.assign(doc.createElement('span'), {className: 'value', textContent: value}), track);
+    button.setAttribute('aria-description', detail);
+    button.addEventListener('pointermove', event => tip(event, name, detail));
+    button.addEventListener('pointerleave', hide);
+    button.addEventListener('click', () => { hide(); onClick(); });
+    return button;
+  };
+  const groups = clusters.map(c => ({name: c.name, ideas: ideas.filter(idea => nodes[idea.page].region === c.name).length,
+    pages: nodes.filter(n => n.region === c.name).length})).sort((a, b) => b.ideas - a.ideas);
+  const topIdeas = Math.max(1, ...groups.map(g => g.ideas));
+  els.groups.replaceChildren(...groups.map(g => barRow(g.name, g.ideas, topIdeas, `${g.ideas} ideas in ${g.pages} pages`,
+    () => onGroup(g.name))));
+  const connected = nodes.map((n, i) => i).sort((a, b) => nodes[b].degree - nodes[a].degree).slice(0, 6);
+  const topDegree = Math.max(1, nodes[connected[0]]?.degree || 1);
+  els.connected.replaceChildren(...connected.map(i => barRow(nodes[i].title, nodes[i].degree, topDegree,
+    `${nodes[i].degree} linked pages · ${nodes[i].region}`, () => onNote(i))));
+  for (const list of [els.groups, els.connected]) list.querySelectorAll('.fill').forEach((fill, j) => fill.style.setProperty('--j', j));
+}
+
+// The standalone page around the map: header, toolbar, Pages panel (search + reading), Home dashboard.
+// assemble.mjs inlines this with the core modules into one HTML file.
+
+const {nodes, edges, regions} = JSON.parse(document.getElementById('data').textContent);
+const get = id => document.getElementById(id);
+const menu = get('pages');
+const neighbors = nodes.map(() => []);
+for (const [a, b] of edges) {
+  neighbors[a].push(b);
+  neighbors[b].push(a);
+}
+const order = nodes.map((_, i) => i).sort((a, b) => nodes[a].title.localeCompare(nodes[b].title));
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+for (const i of order) menu.add(new Option(nodes[i].title, String(i)));
+
+// Pages changed since the previous visit glow gold. First visit: the last 48 hours.
+let storedVisit = 0;
+const lastVisit = (() => {
+  try {
+    storedVisit = Number(localStorage.getItem('brain3d.lastVisit')) || 0;
+    const previous = storedVisit || Date.now() - 48 * 3600e3;
+    localStorage.setItem('brain3d.lastVisit', String(Date.now()));
+    return previous;
+  } catch { return Date.now() - 48 * 3600e3; }
+})();
+const isNew = nodes.map(node => node.modified > lastVisit);
+
+// Note HTML (escaped by the importer) is parsed into an inert document: nothing in it loads or runs.
+const parseNote = html => new DOMParser().parseFromString(html || '', 'text/html').body;
+// Search titles first, then page text.
+const searchText = nodes.map(node => parseNote(node.html).textContent.toLowerCase());
+let results = [], current = 0;
+function runSearch() {
+  const query = get('search').value.trim().toLowerCase();
+  const list = get('results');
+  list.hidden = !query;
+  if (!query) return;
+  const words = query.split(/\s+/);
+  const score = i => {
+    const title = nodes[i].title.toLowerCase();
+    if (words.every(w => title.includes(w))) return title.startsWith(words[0]) ? 0 : 1;
+    return words.every(w => title.includes(w) || searchText[i].includes(w)) ? 2 : null;
+  };
+  results = order.map(i => [i, score(i)]).filter(([, s]) => s !== null).sort((a, b) => a[1] - b[1]).map(([i]) => i);
+  current = 0;
+  list.replaceChildren(...(results.length ? results.slice(0, 30).map((i, n) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.classList.toggle('current', n === 0);
+    button.append(nodes[i].title);
+    if (isNew[i]) button.append(Object.assign(document.createElement('span'), {className: 'new-tag', textContent: 'new'}));
+    button.append(Object.assign(document.createElement('small'), {textContent: `${nodes[i].category} · ${nodes[i].region}`}));
+    button.addEventListener('click', () => pickResult(i));
+    item.append(button);
+    return item;
+  }) : [Object.assign(document.createElement('li'), {className: 'empty', textContent: 'No pages match'})]));
+}
+function pickResult(i) {
+  get('search').value = '';
+  get('results').hidden = true;
+  selectPage(i);
+}
+get('search').addEventListener('input', runSearch);
+get('search').addEventListener('keydown', event => {
+  const buttons = [...get('results').querySelectorAll('button')];
+  if (event.key === 'Enter' && results.length) pickResult(results[current]);
+  else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && buttons.length) {
+    event.preventDefault();
+    current = (current + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length;
+    buttons.forEach((b, n) => b.classList.toggle('current', n === current));
+    buttons[current].scrollIntoView({block: 'nearest'});
+  } else return;
+  event.stopPropagation();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== '/' || event.target.matches('input, select, textarea')) return;
+  event.preventDefault();
+  setPanelOpen(true);
+  get('search').focus();
+});
+const clusters = Object.keys(regions).map(name => ({name}));
+const ideas = [];
+nodes.forEach((node, page) => (node.ideas || []).forEach((title, k) => ideas.push({page, k, title})));
+
+const core = createBlackHole(get('stage'), {nodes, edges, regions}, {
+  label: 'Interactive 3D wiki. Drag to rotate, scroll to zoom. Use Pages to select a page with the keyboard.',
+  onSelect: (node, {index, idea}) => {
+    showPage(index);
+    if (idea) showIdea(idea.k);
+  },
+  onRegionChange: (name, source) => {
+    if (name !== null) get('home-panel').hidden = true;
+    get('brand-block').hidden = name !== null;
+    get('overview').hidden = name === null;
+    get('overview').textContent = name === null ? '← Overview' : '← ' + name;
+    get('overview').setAttribute('aria-label', 'Return to overview');
+    if (source === 'hub') get('overview').focus({preventScroll: true});
+  },
+  onCoreClick: () => openHome(),
+  onFps: fps => {
+    const label = get('fps');
+    label.textContent = `${fps} fps`;
+    label.classList.toggle('slow', fps < 45);
+  },
+  onMotionChange: () => updateMotionButton(),
+});
+const focusRegion = name => core.focusRegion(name);
+// The map pauses its spin and hides its labels while Home is open.
+new MutationObserver(() => core.setOverlayOpen(!get('home-panel').hidden))
+  .observe(get('home-panel'), {attributes: true, attributeFilter: ['hidden']});
+
+let recentPaths = [];
+try { const saved=JSON.parse(localStorage.getItem('second-brain-recent') || '[]'); if(Array.isArray(saved)) recentPaths=saved.filter(p=>typeof p==='string').slice(0,8); } catch { /* storage blocked: start empty */ }
+function rememberPage(index) {
+  const path=nodes[index].path;
+  recentPaths=[path,...recentPaths.filter(p=>p!==path)].slice(0,8);
+  try {localStorage.setItem('second-brain-recent',JSON.stringify(recentPaths));} catch { /* storage blocked: not remembered */ }
+}
+function homePageButton(index, subtitle, query = '') {
+  const button=document.createElement('button');button.type='button';
+  const title=document.createElement('span');title.textContent=nodes[index].title;
+  const detail=document.createElement('small');detail.textContent=typeof subtitle==='string'?subtitle:nodes[index].region;
+  button.append(title,detail);
+  if(query){
+    const body=parseNote(nodes[index].html).textContent.replace(/\s+/g,' ').trim();
+    const at=body.toLowerCase().indexOf(query.split(/\s+/)[0]);
+    const start=Math.max(0,at-65), snippet=document.createElement('div');snippet.className='snippet';
+    snippet.textContent=(start?'…':'')+body.slice(start,start+220);button.append(snippet);
+  }
+  button.addEventListener('click',()=>{get('home-panel').hidden=true;selectPage(index);});return button;
+}
+// Home dashboard: drawn by src/dashboard.js into this page's elements.
+const dashboard = {panel: get('home-panel'), date: get('home-date'), kpis: get('home-kpis'), activity: get('chart-activity'),
+  groups: get('chart-groups'), connected: get('chart-connected'), tip: get('chart-tip')};
+const hideTip = () => hideDashboardTip(dashboard);
+function renderDashboard() {
+  renderHomeDashboard(dashboard, {nodes, edges, regions}, {
+    countUp: get('home-panel').classList.contains('intro') && !reducedMotion.matches,
+    onGroup: name => { get('home-panel').hidden = true; focusRegion(name); },
+    onNote: i => { get('home-panel').hidden = true; selectPage(i); },
+  });
+}
+
+function renderHome() {
+  const q=get('home-search').value.trim().toLowerCase(), words=q.split(/\s+/);
+  const matches=q?order.filter(i=>words.every(w=>(nodes[i].title+' '+nodes[i].region+' '+searchText[i]).toLowerCase().includes(w))):[];
+  matches.sort((a,b)=>Number(nodes[b].title.toLowerCase().includes(q))-Number(nodes[a].title.toLowerCase().includes(q)));
+  get('home-results').replaceChildren(...matches.map(i=>homePageButton(i,nodes[i].region,q)));
+  get('home-feed').hidden=!!q;
+  get('home-dash').hidden=!!q;
+  hideTip();
+  if(!q)renderDashboard();
+  if(q&&!matches.length){const p=document.createElement('p');p.className='home-empty';p.textContent='No matching pages';get('home-results').append(p);}
+  const recent=recentPaths.map(path=>nodes.findIndex(n=>n.path===path)).filter(i=>i>=0);
+  get('home-recent').replaceChildren(...recent.slice(0,5).map(i=>homePageButton(i,'Opened · '+nodes[i].region)));
+  if(!recent.length){const p=document.createElement('p');p.className='home-empty';p.textContent='Pages you open will appear here.';get('home-recent').append(p);}
+  const date = value => {const n=Date.parse(value);return Number.isFinite(n)?n:0;};
+  const conversations=order.filter(i=>nodes[i].category==='Chat record').sort((a,b)=>date(nodes[b].created)-date(nodes[a].created)||nodes[a].title.localeCompare(nodes[b].title));
+  get('home-conversations').replaceChildren(...conversations.slice(0,6).map(i=>homePageButton(i,nodes[i].created?'Summary created '+nodes[i].created:'Creation date unavailable')));
+  if(!conversations.length){const p=document.createElement('p');p.className='home-empty';p.textContent='No conversation summaries yet.';get('home-conversations').append(p);}
+}
+
+function openHome() {
+  selectPage(null); focusRegion(null); core.flyHome();
+  const panel=get('home-panel');panel.classList.remove('intro');void panel.offsetWidth;
+  if(!reducedMotion.matches){panel.classList.add('intro');clearTimeout(openHome.timer);openHome.timer=setTimeout(()=>panel.classList.remove('intro'),1800);}
+  panel.hidden=false;renderHome();get('home-search').focus();
+}
+get('home-nav').addEventListener('click',openHome);
+get('close-home').addEventListener('click',()=>{get('home-panel').hidden=true;get('home-nav').focus();get('reset').click();});
+get('home-search').addEventListener('input',renderHome);
+new ResizeObserver(()=>{if(!get('home-panel').hidden&&!get('home-dash').hidden)renderDashboard();}).observe(get('home-dash'));
+
+get('overview').addEventListener('click', () => {
+  const previous = core.region;
+  selectPage(null);
+  focusRegion(null);
+  if (core.moving) {
+    get('browse').focus({preventScroll: true});
+  } else {
+    core.hubButton(previous)?.focus({preventScroll: true});
+  }
+});
+
+function selectPage(index) {
+  core.select(index);
+  showPage(index);
+}
+// The reading panel: fills in the page that the map selected.
+function showPage(index) {
+  menu.value = index === null ? '' : String(index);
+  get('detail').hidden = index === null;
+  get('panel').classList.toggle('reading', index !== null);
+  document.body.classList.toggle('reading', index !== null);
+  setPanelOpen(index !== null);
+  if (index !== null) {
+    rememberPage(index);
+    const node = nodes[index];
+    get('category').textContent = node.category;
+    get('title').textContent = node.title;
+    get('path').textContent = node.path;
+    get('open-page').href = node.url;
+    get('meta').textContent = `${node.status === 'superseded' ? 'Superseded · ' : ''}Updated ${node.updated}`;
+    get('page-body').replaceChildren(...parseNote(node.html).childNodes);
+    get('page-body').scrollTop = 0;
+    get('panel').scrollTop = 0;
+    get('connections').textContent = `${node.degree} connected ${node.degree === 1 ? 'page' : 'pages'}`;
+    get('neighbors').replaceChildren(...order.filter(i => neighbors[index].includes(i)).map(i => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = nodes[i].title;
+      button.addEventListener('click', () => {
+        selectPage(i);
+        menu.focus();
+      });
+      item.append(button);
+      return item;
+    }));
+  }
+}
+
+function setPanelOpen(open) {
+  get('panel').hidden = !open;
+  get('browse').setAttribute('aria-expanded', String(open));
+}
+get('browse').addEventListener('click', () => {
+  get('home-panel').hidden=true;
+  setPanelOpen(get('panel').hidden);
+  if (!get('panel').hidden) menu.focus();
+});
+function closePanel() {
+  selectPage(null);
+  get('browse').focus();
+}
+get('close-panel').addEventListener('click', closePanel);
+get('page-body').addEventListener('click', event => {
+  const jump = event.target.closest('a[data-page]');
+  if (!jump) return;
+  event.preventDefault();
+  selectPage(Number(jump.dataset.page));
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if(!get('home-panel').hidden){get('close-home').click();return;}
+  if (!get('panel').hidden) closePanel();
+  else if (core.region) get('overview').click();
+});
+get('fullscreen').hidden = !document.fullscreenEnabled;
+get('fullscreen').addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    get('fullscreen').hidden = true;
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  const label = document.fullscreenElement ? 'Exit full screen' : 'Enter full screen';
+  get('fullscreen').setAttribute('aria-label', label);
+  get('fullscreen').title = label;
+});
+
+// Open the idea's page and scroll the reader to that section.
+function showIdea(k) {
+  const heading = get('page-body').querySelector('#idea-' + k);
+  if (!heading) return;
+  get('panel').scrollTop = Math.max(0, heading.offsetTop - 20);
+  heading.classList.add('idea-focus');
+  setTimeout(() => heading.classList.remove('idea-focus'), 2400);
+}
+menu.addEventListener('change', () => selectPage(menu.value === '' ? null : Number(menu.value)));
+get('zoom-in').addEventListener('click', () => core.zoomBy(1.2));
+get('zoom-out').addEventListener('click', () => core.zoomBy(1 / 1.2));
+get('reset').addEventListener('click', () => {
+  get('home-panel').hidden=true;
+  if (core.region) {
+    get('overview').click();
+  } else {
+    core.resetCamera();
+  }
+});
+function updateMotionButton() {
+  const label = core.motion ? 'Pause animation' : 'Resume animation';
+  get('motion').textContent = core.motion ? 'Ⅱ' : '▷';
+  get('motion').title = label;
+  get('motion').setAttribute('aria-label', label);
+  get('motion').setAttribute('aria-pressed', String(core.motion));
+}
+get('motion').addEventListener('click', () => {
+  core.setMotion(!core.motion);
+  updateMotionButton();
+});
+updateMotionButton();
+
+})();
+</script>
+</body>
+</html>

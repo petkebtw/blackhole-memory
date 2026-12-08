@@ -1,0 +1,67 @@
+/* The black-hole map's own styles. Everything is scoped under .sbbh (set by createBlackHole on its container). */
+.sbbh { --sbbh-text: #ededed; --sbbh-border: rgba(255, 255, 255, .09); --sbbh-accent-soft: rgba(255, 255, 255, .08); --sbbh-ring: rgba(255, 255, 255, .22); }
+/* the map's accessible label: read by screen readers, never shown */
+.sbbh .sbbh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* base for the map's buttons, so host-page button styles don't leak in */
+.sbbh .sbbh-hub, .sbbh .sbbh-core { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; background: transparent; color: #ababab; border: 0; box-shadow: none; font: inherit; }
+.sbbh .sbbh-core:hover { color: #fff; }
+.sbbh .sbbh-hubs { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.sbbh .sbbh-hub { position: absolute; left: 0; top: 0; width: 44px; height: 44px; transform: translate(-50%, -50%); will-change: transform; pointer-events: auto; overflow: visible; color: #fff; }
+.sbbh .sbbh-hub:hover { color: #fff; background: transparent; }
+.sbbh .sbbh-hub-dot { position: relative; width: 26px; height: 26px; background: radial-gradient(circle, #fff 0%, #fffffff0 4%, #ffffffa0 10%, #ffffff48 22%, #ffffff14 43%, transparent 70%); filter: brightness(1.8) drop-shadow(0 0 6px #ffffffb0); flex-shrink: 0; transition: scale .16s; }
+.sbbh .sbbh-hub-dot::before, .sbbh .sbbh-hub-dot::after { content: ''; position: absolute; top: 50%; left: 50%; width: 36px; height: 1px; border-radius: 100%; background: linear-gradient(90deg, transparent, #ffffff75 25%, #fff 45% 55%, #ffffff75 75%, transparent); transform: translate(-50%, -50%); }
+.sbbh .sbbh-hub-dot::after { width: 32px; transform: translate(-50%, -50%) rotate(90deg); }
+.sbbh .sbbh-hub:hover .sbbh-hub-dot, .sbbh .sbbh-hub:focus-visible .sbbh-hub-dot { scale: 1.18; }
+.sbbh .sbbh-lensed .sbbh-hub { width: var(--hub-hit, 44px); height: var(--hub-hit, 44px); }
+.sbbh .sbbh-lensed .sbbh-hub-dot { width: var(--shadow-size, 24px); height: var(--shadow-size, 24px); background: transparent; box-shadow: none; border: 1px solid transparent; }
+.sbbh .sbbh-lensed .sbbh-hub-dot::before, .sbbh .sbbh-lensed .sbbh-hub-dot::after { display: none; }
+.sbbh .sbbh-lensed .sbbh-hub:hover .sbbh-hub-dot, .sbbh .sbbh-lensed .sbbh-hub:focus-visible .sbbh-hub-dot { border-color: #ffffff65; scale: 1.04; }
+.sbbh .sbbh-lensed .sbbh-hub-name { top: var(--hub-label-y, 44px); }
+.sbbh .sbbh-hub-name { position: absolute; top: 41px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 2px 7px; border-radius: 12px; color: #f1f1f1; background: #080808d9; font-size: 11px; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .sbbh .sbbh-hub-dot{ transition: none; } }
+.sbbh { --sb-cursor: -webkit-image-set(url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAT0lEQVR42mNgGAWUgTwkPDAO+A8Eow4YdcCoA0YdMKAOGOiScPhWLIQwviggxxxEgiIE0C3DJUaiOYMjBEbBaIto1AGjDhh1wKgDRmaLCAAfZ8AdGpI3cgAAAABJRU5ErkJggg==) 1x, url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAhklEQVR42u3ZQQqAIBBA0Tmx99/VxqUhKSoy74O7FvYgqSlCks5UPhaAVABPDQAAAAAAAAAAAAAAAAAAAAAAAEAWgDATzAsg6a7DaXaNHoK79gOg+YIyW+/G/l63cD8APAIAJMnnMAAjMQAAAAAAAAAAAAAAAAAAAAAAAAALAcJM0B8bnewFSL0Anmz1A+UAAAAASUVORK5CYII=) 2x) 16 16, crosshair; }
+.sbbh, .sbbh *, .sbbh *::before, .sbbh *::after { cursor: var(--sb-cursor); }
+.sbbh canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.sbbh .sbbh-lens { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sbbh .sbbh-graph { position: relative; z-index: 2; }
+.sbbh .sbbh-core {position:absolute;z-index:3;left:0;top:0;transform:translate(-50%,-50%);will-change:transform;border-radius:50%;border:1px solid transparent;}
+.sbbh .sbbh-core:hover, .sbbh .sbbh-core:focus-visible {border-color:#fff5;background:transparent;}
+.sbbh .sbbh-core span {position:absolute;top:calc(100% + 10px);font-size:11px;background:#080808c9;padding:2px 9px;border-radius:14px;}
+.sbbh .sbbh-hub {width:auto;min-width:44px;height:32px;border-radius:9px;padding:0 10px;background:#080d1899;}
+.sbbh .sbbh-hub-dot {display:none;}
+.sbbh .sbbh-hub-name {position:static;transform:none;padding:0;background:none;font-size:12px;font-weight:500;letter-spacing:-.015em;}
+.sbbh .sbbh-core span {font-size:13px;font-weight:500;letter-spacing:-.015em;}
+.sbbh .sbbh-hub { height: 30px; padding: 0 13px; border-radius: 999px; background: rgba(12, 16, 30, .6); border: 1px solid var(--sbbh-border); backdrop-filter: blur(10px); color: var(--sbbh-text); transition: background .15s, border-color .15s; }
+.sbbh .sbbh-hub:hover, .sbbh .sbbh-hub:focus-visible { background: var(--sbbh-accent-soft); border-color: var(--sbbh-ring); }
+.sbbh .sbbh-hub-name { font-size: 12px; font-weight: 500; }
+.sbbh .sbbh-core span { padding: 3px 13px; border-radius: 999px; background: rgba(12, 16, 30, .6); border: 1px solid var(--sbbh-border); backdrop-filter: blur(10px); font-size: 12px; font-weight: 500; }
+.sbbh .sbbh-hub { height: auto; min-width: 0; padding: 4px 9px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: transparent; border: 1px solid transparent; backdrop-filter: none; border-radius: 10px; text-shadow: 0 0 10px #000, 0 0 2px #000; }
+.sbbh .sbbh-hub:hover, .sbbh .sbbh-hub:focus-visible { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+.sbbh .sbbh-hub-name { font-size: 12px; font-weight: 600; letter-spacing: -.01em; color: #f4f4f4; }
+.sbbh .sbbh-hub-count { font-size: 10px; color: #9a9a9a; pointer-events: none; }
+.sbbh .sbbh-core span { background: rgba(18, 18, 20, .7); }
+
+/* The black hole stays clickable (opens Home) but shows no pill over the disc. */
+.sbbh .sbbh-core span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; padding:0; border:0; }
+
+/* Lens vignette, plus a whisper of film grain (both static: they cost nothing per frame). */
+.sbbh::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: radial-gradient(ellipse at 50% 48%, transparent 58%, rgba(0, 0, 0, .5) 100%);
+}
+.sbbh::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; opacity: .05;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Zoom level of detail: note titles, then idea text, fade in as you zoom (placed by placeNames). */
+.sbbh .sbbh-names { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.sbbh .sbbh-features, .sbbh .sbbh-feature { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.sbbh .sbbh-feature:empty { display: none; }
+.sbbh .sbbh-name { position: absolute; left: 0; top: 0; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 500 11px/16px -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif; letter-spacing: -.005em;
+  color: rgba(240, 240, 244, .92); text-shadow: 0 0 8px #000, 0 0 2px #000; will-change: transform, opacity; opacity: 0; }
+.sbbh .sbbh-name.is-idea { max-width: 230px; font-size: 10px; line-height: 14px; font-weight: 400; color: rgba(190, 196, 210, .9); }
+
+.sbbh .sbbh-gpu-message { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; max-width: 340px; padding: 14px 18px;
+  border-radius: 12px; background: rgba(16, 16, 19, .9); border: 1px solid rgba(255, 255, 255, .1); color: #cfcfd4; font-size: 13px; line-height: 1.5; text-align: center; }

@@ -70,6 +70,16 @@ The helpers are optional. `context-mode` keeps big tool output out of the chat a
 
 </details>
 
+## 🗺️ Obsidian plugin and map
+
+The 3D black-hole map also ships as an Obsidian plugin and a standalone one-file build. Source is in [`obsidian-map/`](obsidian-map/). It is based on [williamwasen's second-brain-black-hole](https://github.com/williamwasen/second-brain-black-hole) (MIT, license kept in that folder).
+
+```bash
+cd obsidian-map && npm install
+npm run build:plugin   # main.js + styles.css for Obsidian
+npm run import -- <notes-folder>   # one-file HTML map
+```
+
 ## 💬 Commands
 
 Type these in Claude Code:
