@@ -14,6 +14,7 @@ Call the `delegate` MCP tool. It returns only the final answer.
 | `codex` | second opinion, review, isolated edits (`write: true`). Check it is not rate-limited. |
 
 Rules:
+- `deepseek` and `agy` only run when the user has set `BRAIN_DELEGATE_TRUST=1` (they cannot be forced read-only). If the tool refuses, tell the user once and fall back to `codex` or do the work inline.
 - Do inline only when the answer needs under 3 tool calls.
 - Keep on Claude: design decisions, tricky debugging, anything touching secrets. Never put secrets in the task.
 - Default is read-only. Set `write: true` only for a named file set, then read the diff before keeping it.

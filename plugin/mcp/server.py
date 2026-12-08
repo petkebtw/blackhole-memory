@@ -49,6 +49,7 @@ TOOLS = {
  "sync": ("Sync vault: ingest new sessions, auto-close open items.", S(), lambda a: run("recall.py", ["sync"], 300)),
  "delegate": ("Offload bounded mechanical work to another agent CLI; returns only its final answer. "
               "deepseek=free search/summaries/boilerplate; agy=research/long reading; codex=review. Never put secrets in task. "
+              "deepseek and agy are refused unless BRAIN_DELEGATE_TRUST=1 (they cannot be forced read-only); codex runs in a read-only sandbox. "
               "write=true is refused unless BRAIN_ALLOW_WRITE=1 is set in the server environment.",
     S(agent=s("deepseek|agy|codex", True), task=s("bounded task", True), cwd=s("working dir, must be inside the project"),
       write=b("allow edits (default read-only)")),

@@ -65,7 +65,7 @@ fi
 # Tools the delegate command can hand work to. Optional, any one is enough.
 found=""
 for t in opencode codex agy; do command -v "$t" >/dev/null && found="$found $t"; done
-if [ -n "$found" ]; then say "delegate backends found:$found"
+if [ -n "$found" ]; then say "delegate backends found:$found (deepseek/agy stay off until you set BRAIN_DELEGATE_TRUST=1, see README)"
 else warn "no delegate backend found (opencode, codex or agy). Everything else works; the delegate tool will report an error until you install one."; fi
 
 mkdir -p "$VAULT"

@@ -8,6 +8,11 @@ The other agent reads the files itself, so their contents never enter Claude's c
   delegate.py agy "TASK"        Antigravity CLI: research and long-context reading (read-only is by prompt only)
   Options: --cwd DIR  --write (allow edits; default is read-only)  --max-chars N (default 2500)  --timeout SEC (default 300)
 Task text goes to a third-party service: never include secrets.
+
+Safety gates (checked here, so they hold for the MCP tool and the plain CLI alike):
+  --write needs BRAIN_ALLOW_WRITE=1.
+  deepseek (opencode) and agy cannot be forced read-only: opencode writes files even without --auto, and a read-only
+  bubblewrap mount did not stop it. They are refused unless BRAIN_DELEGATE_TRUST=1. codex runs in its own read-only sandbox.
 """
 from __future__ import annotations
 
@@ -41,6 +46,11 @@ def main() -> None:
     ap.add_argument('--max-chars', type=int, default=2500)
     ap.add_argument('--timeout', type=int, default=300)
     a = ap.parse_args()
+    if a.write and os.environ.get('BRAIN_ALLOW_WRITE') != '1':
+        sys.exit('write refused: set BRAIN_ALLOW_WRITE=1 to allow edits')
+    if a.agent in ('deepseek', 'agy') and os.environ.get('BRAIN_DELEGATE_TRUST') != '1':
+        sys.exit(f'{a.agent} refused: it cannot be forced read-only (it can edit files and run commands). '
+                 'Set BRAIN_DELEGATE_TRUST=1 to accept that, or use codex, which runs in a read-only sandbox.')
     prompt = (CONCISE if a.write else READONLY) + a.task
     if a.agent == 'codex':
         with tempfile.NamedTemporaryFile('r', suffix='.txt') as out:

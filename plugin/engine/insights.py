@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 from pathlib import Path
 
 import brain_sync as bs
+from redact import redact_row
 
 STATE = bs.STATE_DIR / 'insights.json'
 ERRORS = bs.STATE_DIR / 'errors.jsonl'
@@ -114,8 +116,9 @@ def scan(full: bool = False) -> tuple[int, int]:
         errors += [x for x in e if (x['error'], x['fix']) not in seen_e and not seen_e.add((x['error'], x['fix']))]
         prefs += [x for x in p if x['text'] not in seen_p and not seen_p.add(x['text'])]
     bs.STATE_DIR.mkdir(parents=True, exist_ok=True)
-    ERRORS.write_text(''.join(json.dumps(x) + '\n' for x in errors))
-    PREFS.write_text(''.join(json.dumps(x) + '\n' for x in prefs))
+    for path, rows in ((ERRORS, errors), (PREFS, prefs)):
+        path.write_text(''.join(json.dumps(redact_row(x)) + '\n' for x in rows))
+        os.chmod(path, 0o600)
     STATE.write_text(json.dumps(state))
     return len(errors), len(prefs)
 

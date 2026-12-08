@@ -97,7 +97,9 @@ Nine fictional sessions across three fictional projects. Every screenshot above 
 - Session summaries call Claude. At session end (and after about 55 minutes idle), the engine runs `claude -p --model haiku` with tools disabled to write the note. That uses your Claude usage. It backs off when your five-hour or seven-day usage gets high (`BRAIN_FIVE_HOUR_AT`, `BRAIN_SEVEN_DAY_AT`).
 - Everything stays on your machine. The vault, the index and the logs are local files. The plugin makes no network calls of its own. The notes are generated from your session transcripts, so treat the vault as sensitive.
 - The tool log redacts secrets. Bash commands logged to `events.db` have tokens, passwords, `Bearer` values and `user:pass@` credentials replaced with `[redacted]`. The state folder is created owner-only.
-- `delegate` can write files only if you allow it. Calls with `write: true` are refused unless `BRAIN_ALLOW_WRITE=1` is set where the MCP server runs. `cwd` must be inside the current project.
+- `delegate` is off for `deepseek` and `agy` until you opt in. Neither can be forced read-only: I tested `opencode` and it wrote a file even without `--auto` and inside a read-only bubblewrap mount. Set `BRAIN_DELEGATE_TRUST=1` to accept that. `codex` runs in its own read-only sandbox and needs no opt-in.
+- Edits through `delegate` need `BRAIN_ALLOW_WRITE=1` as well, and `cwd` must be inside the current project.
+- Stored errors and corrections are redacted the same way as the tool log, and written owner-only.
 
 ## Configuration
 
@@ -108,12 +110,13 @@ All optional, set as environment variables.
 | `BRAIN_VAULT` | `~/.local/share/blackhole-brain/vault` |
 | `BRAIN_STATE` | `~/.local/state/brain-sync` |
 | `BRAIN_SYNC_DIR` | the bundled `plugin/engine` |
-| `BRAIN_ALLOW_WRITE` | unset (delegate stays read-only) |
+| `BRAIN_DELEGATE_TRUST` | unset (deepseek and agy refused) |
+| `BRAIN_ALLOW_WRITE` | unset (delegate edits refused) |
 | `BRAIN_IDLE_SECONDS` | `3300` |
 
 Personal project routing (aliases, which project a session started in `~` belongs to) lives in an optional `~/.config/blackhole-brain/rules.json`, or the file named by `BRAIN_RULES`. The format is described at the top of `plugin/engine/brain_sync.py`. Without the file, sessions are filed under the folder they started in.
 
-`delegate` needs at least one of `opencode`, `codex` or `agy` on your `PATH`. The installer tells you which it found. Without one, only `delegate` fails; everything else works.
+`delegate` needs at least one of `opencode`, `codex` or `agy` on your `PATH`. The installer tells you which it found. Without one, only `delegate` fails; everything else works. `deepseek` and `agy` also need `BRAIN_DELEGATE_TRUST=1`, see Cost and privacy.
 
 ## Layout
 
