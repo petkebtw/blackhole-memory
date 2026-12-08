@@ -379,6 +379,14 @@ def call_haiku_once(prompt: str) -> dict:
         raise RuntimeError(f"claude error: {str(outer.get('result'))[:400]}")
     data = parse_reply(str(outer.get('result', '')))
     data['_cost'] = outer.get('total_cost_usd')
+    try:
+        u = outer.get('usage') or {}
+        with (STATE_DIR / 'recall.log').open('a') as f:
+            f.write(json.dumps({'t': int(time.time()), 'ev': 'summary', 'cost': outer.get('total_cost_usd'),
+                                'in': (u.get('input_tokens') or 0) + (u.get('cache_creation_input_tokens') or 0) + (u.get('cache_read_input_tokens') or 0),
+                                'out': u.get('output_tokens') or 0}) + '\n')
+    except (OSError, TypeError):
+        pass
     return data
 
 

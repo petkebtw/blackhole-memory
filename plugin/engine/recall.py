@@ -282,6 +282,7 @@ def log_event(**kw) -> None:
 
 
 def hook_out(event: str, text: str) -> None:
+    log_event(ev='inject', kind='start' if event == 'SessionStart' else 'prompt', chars=len(text))
     print(json.dumps({'hookSpecificOutput': {'hookEventName': event, 'additionalContext': text}}))
 
 
@@ -466,6 +467,28 @@ def cmd_stats(args) -> None:
     opened = sum(1 for r in inj for n in r['notes'] if (r['session'], n) in reads)
     total = sum(len(r['notes']) for r in inj)
     print(f'prompt injections: {total}; opened after: {opened}; session-start injections: {sum(1 for r in rows if r["ev"] == "start")}')
+    print_budget(rows)
+
+
+FIXED_TOKENS = 1200      # MCP tool schemas (~950) + skill/agent/command descriptions (~230), per session
+RANGED_READ_TOKENS = 600  # assumed cost of `where` plus a 40-line ranged read, instead of the whole file
+
+
+def print_budget(rows) -> None:
+    """Context tokens the plugin added vs. whole-file reads it blocked. Estimates: chars/4, bytes/4."""
+    inj = [r for r in rows if r['ev'] == 'inject']
+    nud = [r for r in rows if r['ev'] == 'nudge']
+    den = [r for r in rows if r['ev'] == 'deny']
+    summ = [r for r in rows if r['ev'] == 'summary']
+    sessions = sum(1 for r in inj if r.get('kind') == 'start') or 0
+    added = sum(r['chars'] for r in inj) // 4 + sum(r['chars'] for r in nud) // 4 + sessions * FIXED_TOKENS
+    saved = sum(max(r['bytes'] // 4 - RANGED_READ_TOKENS, 0) for r in den)
+    cost = sum(r.get('cost') or 0 for r in summ)
+    print(f'added to context (est.): {added} tokens  [{sessions} sessions x {FIXED_TOKENS} fixed, {sum(r["chars"] for r in inj) // 4} injected, {sum(r["chars"] for r in nud) // 4} nudges]')
+    print(f'whole-file reads blocked: {len(den)}; saved (est.): {saved} tokens  [file bytes/4 minus {RANGED_READ_TOKENS} per ranged read]')
+    print(f'net context (est.): {saved - added:+d} tokens')
+    print(f'session summaries (separate, billed to your usage): {len(summ)} calls, {sum(r.get("in", 0) for r in summ)} in / {sum(r.get("out", 0) for r in summ)} out tokens, ${cost:.4f}')
+    print('Not counted: tokens `where` and `delegate` saved elsewhere; blocked reads that would have been re-read from cache every turn.')
 
 
 def cmd_extra(args) -> None:

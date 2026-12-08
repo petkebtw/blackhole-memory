@@ -121,7 +121,7 @@ The vault is plain markdown with wikilinks, so any map or notes tool can read it
 ## Also included
 
 - Skills: `recall`, `delegate`, `open-items`. They tell the agent when to use the tools.
-- Command: `/blackhole` with `search`, `open`, `sync`, `map`, `where`, `why`.
+- Command: `/blackhole` with `search`, `open`, `sync`, `stats`, `map`, `where`, `why`.
 - Agents: `finder` (read-only locator, haiku) and `delegator` (sonnet).
 - Hooks: session start map, prompt recall, big-read guard, grep and delegate nudges, a pre-flight that surfaces past errors for the file you are about to edit, a tool log, pre-compact and session-end summaries.
 
@@ -133,6 +133,16 @@ BH_VAULT=/tmp/demo BH_STATE=/tmp/demo/.state python3 plugin/scripts/bh.py recall
 ```
 
 Nine fictional sessions across three fictional projects.
+
+## Does it save tokens?
+
+Run `/blackhole stats` to see your own numbers. The hooks log to `recall.log` in the state folder:
+
+- **Added:** the fixed tool and skill descriptions (about 1,200 tokens a session), the injected digests and the nudges.
+- **Saved:** each whole-file read the guard blocked, estimated as file size divided by 4, minus 600 tokens for the ranged read that replaces it.
+- **Billed separately:** the session summaries, with real token counts and cost from the `claude -p` output.
+
+These are estimates, not API usage, and no one has benchmarked them yet. A quick two-condition test on small tasks showed no clear difference, so treat any saving as unproven until your own stats show it.
 
 ## Cost and privacy
 

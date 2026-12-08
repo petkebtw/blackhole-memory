@@ -27,7 +27,13 @@ try:
 except OSError:
     pass
 if n >= THRESHOLD and n % THRESHOLD == 0:
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "additionalContext": f"{n} read/search calls in a row. Rule: delegate repo-wide search or summarizing to deepseek: the blackhole MCP tool `delegate` (agent deepseek, task, optional cwd). Output returns only the answer."
-    }}))
+    msg = f"{n} read/search calls in a row. Rule: delegate repo-wide search or summarizing to deepseek: the blackhole MCP tool `delegate` (agent deepseek, task, optional cwd). Output returns only the answer."
+    try:
+        import time
+        sd = os.environ.get("BH_STATE", os.path.expanduser("~/.local/state/bh-sync"))
+        os.makedirs(sd, mode=0o700, exist_ok=True)
+        with open(os.path.join(sd, "recall.log"), "a") as f:
+            f.write(json.dumps({"t": int(time.time()), "ev": "nudge", "chars": len(msg)}) + "\n")
+    except OSError:
+        pass
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}))

@@ -32,6 +32,14 @@ try:
 except Exception:
     sys.exit(0)
 if n > LIMIT:
+    try:
+        import time
+        sd = os.environ.get("BH_STATE", os.path.expanduser("~/.local/state/bh-sync"))
+        os.makedirs(sd, mode=0o700, exist_ok=True)
+        with open(os.path.join(sd, "recall.log"), "a") as f:
+            f.write(json.dumps({"t": int(time.time()), "ev": "deny", "session": d.get("session_id", ""), "bytes": os.path.getsize(p), "lines": n}) + "\n")
+    except OSError:
+        pass
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
