@@ -40,6 +40,8 @@
 
 You need the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), Python 3.9 or newer, and macOS, Linux or WSL.
 
+For the optional map plugin you also need [Obsidian](https://obsidian.md) 1.7.2 or newer (desktop) and Node 18 or newer.
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/petkebtw/blackhole-memory/main/install.sh | bash
 ```
