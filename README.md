@@ -57,6 +57,7 @@ Add these after `bash -s --` when piping:
 | `--minimal` | Installs only the plugin |
 | `--all` | Everything above, plus `caveman` (shorter replies) |
 | `--demo` | Adds a sample vault so you can try it with no history |
+| `--obsidian PATH` | Also builds the Obsidian map plugin and installs it into that vault (needs Node 18+) |
 | `--uninstall` | Removes the plugin. Your notes are kept. |
 
 Prefer to do it by hand?

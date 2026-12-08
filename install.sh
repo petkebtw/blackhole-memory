@@ -4,6 +4,7 @@
 #   --minimal   plugin only
 #   --all       plugin + companions + caveman (terse reply style)
 #   --demo      also write a sample vault so you can try it without history
+#   --obsidian PATH  also build and install the Obsidian map plugin into that vault (needs node 18+)
 #   --uninstall remove the plugin (your vault and state are kept)
 set -euo pipefail
 
@@ -16,14 +17,16 @@ say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m  %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx\033[0m  %s\n' "$*" >&2; exit 1; }
 
-MODE=default DEMO=0 UNINSTALL=0
-for a in "$@"; do
+MODE=default DEMO=0 UNINSTALL=0 OBS=
+while [ $# -gt 0 ]; do
+  a="$1"; shift
   case "$a" in
+    --obsidian) [ $# -gt 0 ] || die "--obsidian needs a vault path"; OBS="$1"; shift ;;
     --minimal) MODE=minimal ;;
     --all) MODE=all ;;
     --demo) DEMO=1 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) die "unknown option: $a" ;;
   esac
 done
@@ -72,6 +75,13 @@ mkdir -p "$VAULT"
 if [ "$DEMO" = 1 ]; then
   ROOT="$HERE"; [ -f "$ROOT/examples/make-demo-vault.py" ] || { ROOT="$(mktemp -d)"; git clone --depth 1 "https://github.com/$REPO" "$ROOT" >/dev/null 2>&1; }
   python3 "$ROOT/examples/make-demo-vault.py" "$VAULT"
+fi
+
+if [ -n "$OBS" ]; then
+  command -v node >/dev/null && command -v npm >/dev/null || die "node and npm are needed for --obsidian (node 18+)"
+  ROOT="$HERE"; [ -f "$ROOT/obsidian-map/package.json" ] || { ROOT="$(mktemp -d)"; git clone --depth 1 "https://github.com/$REPO" "$ROOT" >/dev/null 2>&1 || die "could not download $REPO"; }
+  say "building the Obsidian map plugin"
+  ( cd "$ROOT/obsidian-map" && npm install --no-audit --no-fund >/dev/null && npm run install:local -- "$OBS" )
 fi
 
 say "done. Restart Claude Code, then try:  /blackhole open"
