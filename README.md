@@ -2,7 +2,7 @@
 
 Persistent memory for Claude Code. It remembers what you did in past sessions, finds code without dumping whole files into context, hands bulk work to other agent CLIs, and keeps track of what you left unfinished. One plugin, no config files to edit.
 
-![The map: a vault of past sessions rendered as a black hole](docs/media/map-zoom.png)
+![The map: a vault of past sessions rendered as a black hole](docs/media/map-hero.jpg)
 
 <sub>Every image here comes from a sample vault of nine made-up sessions (`examples/`), not real work history.</sub>
 
@@ -61,11 +61,11 @@ The vault is plain markdown with wikilinks, so any map or notes tool can read it
 
 ![Flythrough: zooming into the map](docs/media/map-flythrough.gif)
 
-<sub>[Full-quality video (mp4)](docs/media/map-flythrough.mp4). The map needs a GPU to run live; this clip is one real render per camera step.</sub>
+<sub>[Full-quality video (mp4)](docs/media/map-flythrough.mp4). Each frame is a real render with the page clock stepped by hand, because this machine has no GPU path for headless capture. The live map runs in real time.</sub>
 
 | Overview | Home dashboard |
 |---|---|
-| ![](docs/media/map-overview.png) | ![](docs/media/map-home.png) |
+| ![](docs/media/map-overview.jpg) | ![](docs/media/map-home.jpg) |
 
 ## The local viewer
 
