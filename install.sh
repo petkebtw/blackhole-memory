@@ -44,8 +44,13 @@ fi
 
 # Install from a local checkout when run inside one, otherwise from GitHub.
 SRC="$REPO"
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
-[ -n "$HERE" ] && [ -f "$HERE/.claude-plugin/marketplace.json" ] && SRC="$HERE"
+# Only trust a checkout when this file is a real script on disk (not piped from curl, where the folder would be the cwd).
+HERE=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
+  [ -f "$HERE/.claude-plugin/marketplace.json" ] || HERE=""
+fi
+[ -n "$HERE" ] && SRC="$HERE"
 
 say "adding marketplace from $SRC"
 claude plugin marketplace add "$SRC" || warn "marketplace add failed or already present, continuing"
@@ -81,7 +86,7 @@ if [ -n "$OBS" ]; then
   command -v node >/dev/null && command -v npm >/dev/null || die "node and npm are needed for --obsidian (node 18+)"
   ROOT="$HERE"; [ -f "$ROOT/obsidian-map/package.json" ] || { ROOT="$(mktemp -d)"; git clone --depth 1 "https://github.com/$REPO" "$ROOT" >/dev/null 2>&1 || die "could not download $REPO"; }
   say "building the Obsidian map plugin"
-  ( cd "$ROOT/obsidian-map" && npm install --no-audit --no-fund >/dev/null && npm run install:local -- "$OBS" )
+  ( cd "$ROOT/obsidian-map" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null && npm run install:local -- "$OBS" )
 fi
 
 say "done. Restart Claude Code, then try:  /blackhole open"
