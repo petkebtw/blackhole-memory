@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""store: SQLite FTS5 index over the brain-sync Record notes. Markdown stays the source of truth.
+"""store: SQLite FTS5 index over the bh-sync Record notes. Markdown stays the source of truth.
 
 The db is rebuilt incrementally (by file mtime) on every open, so it never goes stale.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import recall
 
-DB = Path(os.environ.get('BRAIN_STATE', os.path.expanduser('~/.local/state/brain-sync'))) / 'index.db'
+DB = Path(os.environ.get('BH_STATE', os.path.expanduser('~/.local/state/bh-sync'))) / 'index.db'
 COLS = ('title', 'topics', 'summary', 'decisions', 'open_items', 'did')
 WEIGHTS = (3.0, 2.0, 1.0, 2.0, 2.0, 1.0)
 

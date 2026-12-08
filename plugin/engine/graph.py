@@ -17,7 +17,7 @@ import sys
 from collections import Counter, defaultdict
 from difflib import get_close_matches
 
-import brain_sync as bs
+import bh_sync as bs
 import recall
 
 GRAPH = bs.STATE_DIR / 'graph.json'

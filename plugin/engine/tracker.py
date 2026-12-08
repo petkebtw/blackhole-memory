@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-import brain_sync as bs
+import bh_sync as bs
 import recall
 
 ITEMS = bs.STATE_DIR / 'items.json'

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""brain-sync: turns Claude Code sessions into notes in the Second Brain vault.
+"""bh-sync: turns Claude Code sessions into notes in the memory vault.
 
 Each real session becomes one "Record: <title>" note, written by a Haiku summarizer, in a folder per
 project. Topic notes link sessions that share a topic, so the black hole map draws real connections.
 
-Commands (python3 brain_sync.py <command> ...):
+Commands (python3 bh_sync.py <command> ...):
   summarize [--session ID | --transcript PATH | --latest DIR] [--force] [--reason TEXT]
   backfill [--jobs N] [--limit N] [--dry-run]   summarize every real session not yet summarized
   triage [--dry-run]                            move flagged and trivially short sessions to the trash
@@ -39,36 +39,36 @@ from pathlib import Path
 
 HOME = Path.home()
 PROJECTS = HOME / '.claude' / 'projects'
-VAULT = Path(os.environ.get('BRAIN_VAULT', HOME / '.local' / 'share' / 'blackhole-brain' / 'vault'))
-STATE_DIR = Path(os.environ.get('BRAIN_STATE', HOME / '.local' / 'state' / 'brain-sync'))
+VAULT = Path(os.environ.get('BH_VAULT', HOME / '.local' / 'share' / 'blackhole-memory' / 'vault'))
+STATE_DIR = Path(os.environ.get('BH_STATE', HOME / '.local' / 'state' / 'bh-sync'))
 TRASH = HOME / '.claude' / 'session-trash'
 STATE_FILE = STATE_DIR / 'state.json'
 LIVE_DIR = STATE_DIR / 'live'
-LOG_FILE = STATE_DIR / 'brain-sync.log'
+LOG_FILE = STATE_DIR / 'bh-sync.log'
 SCRIPT = Path(__file__).resolve()
 
 TOPICS_DIR = 'Topics'
 # Folders of transcripts that are not the user's own sessions (memory observers, scratch runs, plugin tooling).
 SKIP_DIR = re.compile(r'claude-mem-observer|^-tmp-|caveman-compress', re.I)
 # Usage thresholds (percent) that trigger a summary before the limit is hit.
-FIVE_HOUR_AT = float(os.environ.get('BRAIN_FIVE_HOUR_AT', 90))
-SEVEN_DAY_AT = float(os.environ.get('BRAIN_SEVEN_DAY_AT', 95))
+FIVE_HOUR_AT = float(os.environ.get('BH_FIVE_HOUR_AT', 90))
+SEVEN_DAY_AT = float(os.environ.get('BH_SEVEN_DAY_AT', 95))
 # Main-conversation prompt cache lives 1 hour on subscription plans; summarize a little before it expires.
-IDLE_SECONDS = int(os.environ.get('BRAIN_IDLE_SECONDS', 55 * 60))
+IDLE_SECONDS = int(os.environ.get('BH_IDLE_SECONDS', 55 * 60))
 # A session this small is a quick question, not work worth a note.
 SHORT_MAX_PROMPTS = 1
 SHORT_MAX_TOOLS = 3
 CONDENSED_LIMIT = 45000
 FLAG_TEXT = re.compile(r"safeguards flagged|usage polic|violat(e|es|ing) our|was blocked|content filtering", re.I)
 NOISE_PROMPT = re.compile(r'^\s*<(command-|local-command|system-reminder|bash-|task-notification)', re.I)
-CHILD_ENV = 'BRAIN_SYNC_CHILD'
-# Optional personal routing rules, kept out of the code. Create ~/.config/blackhole-brain/rules.json (or set BRAIN_RULES):
+CHILD_ENV = 'BH_SYNC_CHILD'
+# Optional personal routing rules, kept out of the code. Create ~/.config/blackhole-memory/rules.json (or set BH_RULES):
 #   {"aliases": {"my-app-v2": "My App"},                 folder name (lowercase) -> project
 #    "general_rules": [["My App", "regex on title/topics"]],   sessions started in ~ go to the first rule that matches
 #    "owned_topics": {"My App Roadmap": "My App"},       topic that only belongs to one project
 #    "desktop_topics": [], "non_desktop_projects": []}
 def _load_rules() -> dict:
-    path = Path(os.environ.get('BRAIN_RULES', HOME / '.config' / 'blackhole-brain' / 'rules.json'))
+    path = Path(os.environ.get('BH_RULES', HOME / '.config' / 'blackhole-memory' / 'rules.json'))
     try:
         return json.loads(path.read_text())
     except (OSError, ValueError):
@@ -831,8 +831,8 @@ def triage(dry_run: bool, only: Path | None = None) -> list[tuple[str, Path]]:
 DUP_OVERLAP = 0.8
 SIMILAR_AT = 0.3
 # Embedding similarity (cosine, bge-small). Related links need a real topical match, duplicates need near-identical work.
-EMBED_RELATED_AT = float(os.environ.get('BRAIN_EMBED_RELATED_AT', 0.88))
-EMBED_DUPLICATE_AT = float(os.environ.get('BRAIN_EMBED_DUPLICATE_AT', 0.93))
+EMBED_RELATED_AT = float(os.environ.get('BH_EMBED_RELATED_AT', 0.88))
+EMBED_DUPLICATE_AT = float(os.environ.get('BH_EMBED_DUPLICATE_AT', 0.93))
 VENV_PYTHON = STATE_DIR / 'venv' / 'bin' / 'python'
 EMBED_CACHE = STATE_DIR / 'embeddings.json'
 
@@ -947,7 +947,7 @@ def note_embeddings(entries: dict) -> dict[str, list[float]] | None:
     missing = {h: t for h, t in texts.values() if h not in cache}
     if missing:
         proc = subprocess.run([str(VENV_PYTHON), str(SCRIPT.parent / 'embed.py')], input=json.dumps(list(missing.values())),
-                              capture_output=True, text=True, timeout=1800, env={**os.environ, 'BRAIN_EMBED_CACHE': str(STATE_DIR / 'models')})
+                              capture_output=True, text=True, timeout=1800, env={**os.environ, 'BH_EMBED_CACHE': str(STATE_DIR / 'models')})
         if proc.returncode != 0:
             log(f'embed failed: {proc.stderr[-300:]}')
             return None

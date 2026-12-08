@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""recall: token-cheap memory over the brain-sync vault.
+"""recall: token-cheap memory over the bh-sync vault.
 
 Claude reads one-paragraph digests of past sessions, never whole notes. Stdlib only, no model load,
 so a hook costs about 50 ms. Index is built from the Record notes on every call (a few hundred small files).
@@ -27,14 +27,14 @@ import re
 import sys
 from pathlib import Path
 
-import brain_sync as bs
+import bh_sync as bs
 
 STOP = set('the and for with from that this was were into then than also when what which have has had not but you your are '
            'can could would should will just now how why who its it is be to of in on at as or an a do does did i me my we '
            'use make get let lets please want need know like see look run add fix try done about there their them they '
            'file files code thing things one two some any all out up so if no yes ok'.split())
 TOKEN = re.compile(r'[a-z][a-z0-9+#.-]{2,}')
-MIN_COVER = float(os.environ.get('BRAIN_RECALL_COVER', 0.45))  # share of the query's rarity mass a note must match
+MIN_COVER = float(os.environ.get('BH_RECALL_COVER', 0.45))  # share of the query's rarity mass a note must match
 MIN_TERMS = 2
 HOOK_MAX = 1
 HOOK_CHARS = 240
@@ -180,7 +180,7 @@ def semantic(query: str, notes: list[dict], at: float = 0.68, top: int = 3) -> l
     if not vectors or not bs.VENV_PYTHON.exists():
         return []
     proc = subprocess.run([str(bs.VENV_PYTHON), str(Path(bs.__file__).parent / 'embed.py')], input=json.dumps(['Represent this sentence for searching relevant passages: ' + query]),
-                          capture_output=True, text=True, timeout=120, env={**os.environ, 'BRAIN_EMBED_CACHE': str(bs.STATE_DIR / 'models')})
+                          capture_output=True, text=True, timeout=120, env={**os.environ, 'BH_EMBED_CACHE': str(bs.STATE_DIR / 'models')})
     if proc.returncode != 0:
         return []
     q = json.loads(proc.stdout)[0]
@@ -362,7 +362,7 @@ def hook_start() -> None:
     except Exception:
         pass
     log_event(ev='start', session=str(data.get('session_id', '')), notes=[n['rel'] for n in recent])
-    lines.append('Look up more: use the brain MCP tool recall_search with keywords (optional project filter)')
+    lines.append('Look up more: use the blackhole MCP tool recall_search with keywords (optional project filter)')
     hook_out('SessionStart', '\n'.join(lines))
 
 

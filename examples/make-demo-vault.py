@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Write a small fictional vault (3 projects, 9 sessions) so you can try blackhole-brain without real history.
+"""Write a small fictional vault (3 projects, 9 sessions) so you can try blackhole-memory without real history.
 
-usage: python3 make-demo-vault.py [DIR]      then:  BRAIN_VAULT=DIR BRAIN_STATE=DIR/.state /path/to/plugin/scripts/brain.py recall search "cache"
+usage: python3 make-demo-vault.py [DIR]      then:  BH_VAULT=DIR BH_STATE=DIR/.state /path/to/plugin/scripts/bh.py recall search "cache"
 """
 import sys, pathlib, uuid, datetime as dt
 

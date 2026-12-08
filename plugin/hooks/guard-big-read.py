@@ -10,12 +10,12 @@ if d.get("tool_name") != "Read":
     sys.exit(0)
 ti = d.get("tool_input", {})
 p = ti.get("file_path", "")
-VAULT = os.path.realpath(os.environ.get("BRAIN_VAULT") or os.path.expanduser("~/.local/share/blackhole-brain/vault")) + os.sep
+VAULT = os.path.realpath(os.environ.get("BH_VAULT") or os.path.expanduser("~/.local/share/blackhole-memory/vault")) + os.sep
 if os.path.realpath(p).startswith(VAULT) and os.path.basename(p).startswith("Record - "):
     import time
     rel = os.path.realpath(p)[len(VAULT):]
     try:
-        sd = os.environ.get("BRAIN_STATE", os.path.expanduser("~/.local/state/brain-sync"))
+        sd = os.environ.get("BH_STATE", os.path.expanduser("~/.local/state/bh-sync"))
         with open(os.path.join(sd, "recall.log"), "a") as f:
             f.write(json.dumps({"t": int(time.time()), "ev": "read", "session": d.get("session_id", ""), "note": rel}) + "\n")
     except OSError:
@@ -37,6 +37,6 @@ if n > LIMIT:
         "permissionDecision": "deny",
         "permissionDecisionReason": (
             f"{p} has {n} lines. Do not read whole. Use: "
-            "the brain MCP tool `where` with the symbol, then Read with offset/limit; "
-            "or the brain MCP tool `delegate` (deepseek) to summarize."
+            "the blackhole MCP tool `where` with the symbol, then Read with offset/limit; "
+            "or the blackhole MCP tool `delegate` (deepseek) to summarize."
         )}}))

@@ -1,9 +1,9 @@
 ---
-name: brain-open-items
+name: open-items
 description: Use at session start, when the user asks what is left or pending, or after finishing work that may close an earlier open item.
 ---
 
-# brain-open-items
+# open-items
 
 1. `open_items` (pass `project` for the current repo).
 2. Finished one? `item_done <id>`. Obsolete? `item_drop <id>`. Needs revisiting? `item_reopen <id>`.

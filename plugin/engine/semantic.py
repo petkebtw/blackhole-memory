@@ -20,19 +20,19 @@ import subprocess
 import sys
 from pathlib import Path
 
-import brain_sync as bs
+import bh_sync as bs
 
 PREFIX = 'Represent this sentence for searching relevant passages: '
 RRF_K = 60
 RECENCY = 0.0015            # max boost for the newest note (RRF scores top out near 0.033)
-SEM_MIN = float(os.environ.get('BRAIN_SEM_MIN', 0.60))     # absolute cosine floor for sem-only hits (bge-small)
+SEM_MIN = float(os.environ.get('BH_SEM_MIN', 0.60))     # absolute cosine floor for sem-only hits (bge-small)
 SEM_BAND = 0.06             # sem-only hit must be within this of the top cosine
 SEM_SURE = 0.72             # cosine this high needs no lexical overlap
 SEM_TOP = 0.64              # a sem-only hit this high AND in the top cluster needs no lexical overlap
 SEM_CAP = 2                 # max sem-only hits per query
 PROJ_BOOST = 1.3            # RRF multiplier: hit project == cwd project
 PROJ_PENALTY = 0.75         # RRF multiplier: other project, when a keyword hit exists
-TFIDF_MIN = float(os.environ.get('BRAIN_TFIDF_MIN', 0.2))  # floor for the TF-IDF fallback
+TFIDF_MIN = float(os.environ.get('BH_TFIDF_MIN', 0.2))  # floor for the TF-IDF fallback
 POOL = 20
 
 
@@ -70,7 +70,7 @@ def _embed_query(query: str) -> list[float] | None:
     try:
         proc = subprocess.run([str(bs.VENV_PYTHON), str(Path(bs.__file__).parent / 'embed.py')], input=json.dumps([PREFIX + query]),
                               capture_output=True, text=True, timeout=120,
-                              env={**os.environ, 'BRAIN_EMBED_CACHE': str(bs.STATE_DIR / 'models')})
+                              env={**os.environ, 'BH_EMBED_CACHE': str(bs.STATE_DIR / 'models')})
         return json.loads(proc.stdout)[0] if proc.returncode == 0 else None
     except Exception:
         return None

@@ -21,5 +21,5 @@ except OSError:
     pass
 print(json.dumps({"hookSpecificOutput": {
     "hookEventName": "PreToolUse",
-    "additionalContext": "Symbol-like Grep. Cheaper: the brain MCP tool `where` (query = symbol) gives file:line. Typos fall back to closest match."
+    "additionalContext": "Symbol-like Grep. Cheaper: the blackhole MCP tool `where` (query = symbol) gives file:line. Typos fall back to closest match."
 }}))

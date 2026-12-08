@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# blackhole-brain installer.  bash install.sh [--minimal] [--all] [--demo] [--uninstall]
+# blackhole-memory installer.  bash install.sh [--minimal] [--all] [--demo] [--uninstall]
 #   (default)   plugin + companions: context-mode, context7
 #   --minimal   plugin only
 #   --all       plugin + companions + caveman (terse reply style)
@@ -7,10 +7,10 @@
 #   --uninstall remove the plugin (your vault and state are kept)
 set -euo pipefail
 
-REPO="petkebtw/blackhole-brain"
+REPO="petkebtw/blackhole-memory"
 MARKET="blackhole"
-PLUGIN="blackhole-brain@${MARKET}"
-VAULT="${BRAIN_VAULT:-$HOME/.local/share/blackhole-brain/vault}"
+PLUGIN="blackhole-memory@${MARKET}"
+VAULT="${BH_VAULT:-$HOME/.local/share/blackhole-memory/vault}"
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m  %s\n' "$*" >&2; }
@@ -35,7 +35,7 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || die "python3 is 
 if [ "$UNINSTALL" = 1 ]; then
   claude plugin uninstall "$PLUGIN" || true
   claude plugin marketplace remove "$MARKET" || true
-  say "removed. Your vault ($VAULT) and ~/.local/state/brain-sync were left alone."
+  say "removed. Your vault ($VAULT) and ~/.local/state/bh-sync were left alone."
   exit 0
 fi
 
@@ -65,7 +65,7 @@ fi
 # Tools the delegate command can hand work to. Optional, any one is enough.
 found=""
 for t in opencode codex agy; do command -v "$t" >/dev/null && found="$found $t"; done
-if [ -n "$found" ]; then say "delegate backends found:$found (deepseek/agy stay off until you set BRAIN_DELEGATE_TRUST=1, see README)"
+if [ -n "$found" ]; then say "delegate backends found:$found (deepseek/agy stay off until you set BH_DELEGATE_TRUST=1, see README)"
 else warn "no delegate backend found (opencode, codex or agy). Everything else works; the delegate tool will report an error until you install one."; fi
 
 mkdir -p "$VAULT"
@@ -74,6 +74,6 @@ if [ "$DEMO" = 1 ]; then
   python3 "$ROOT/examples/make-demo-vault.py" "$VAULT"
 fi
 
-say "done. Restart Claude Code, then try:  /brain open"
-echo "   vault: $VAULT   (override with BRAIN_VAULT)"
+say "done. Restart Claude Code, then try:  /blackhole open"
+echo "   vault: $VAULT   (override with BH_VAULT)"
 echo "   Session summaries use 'claude -p --model haiku' in the background. See README, section Cost."

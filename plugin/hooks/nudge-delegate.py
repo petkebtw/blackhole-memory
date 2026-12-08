@@ -29,5 +29,5 @@ except OSError:
 if n >= THRESHOLD and n % THRESHOLD == 0:
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
-        "additionalContext": f"{n} read/search calls in a row. Rule: delegate repo-wide search or summarizing to deepseek: the brain MCP tool `delegate` (agent deepseek, task, optional cwd). Output returns only the answer."
+        "additionalContext": f"{n} read/search calls in a row. Rule: delegate repo-wide search or summarizing to deepseek: the blackhole MCP tool `delegate` (agent deepseek, task, optional cwd). Output returns only the answer."
     }}))

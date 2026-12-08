@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""viewer: local web UI over the brain-sync vault. Stdlib only.
+"""viewer: local web UI over the bh-sync vault. Stdlib only.
 
   python3 viewer.py [--port 37778]     then open http://127.0.0.1:37778
 
 Views: Notes (search + rendered note), Open items (board with done/drop/reopen), Graph (entities, click for history).
 Binds to 127.0.0.1 only and rejects other Host headers (DNS rebinding). Writes (POST /api/item) also need the
-X-Brain header, which a cross-site page cannot send without a CORS preflight this server never answers.
+X-BH header, which a cross-site page cannot send without a CORS preflight this server never answers.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import recall
 import store
 
 PAGE = r"""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Second brain</title>
+<title>Memory</title>
 <style>
 :root{color-scheme:dark;--bg:#0f1113;--s1:#16191c;--s2:#1d2125;--s3:#262b30;--fg:#e8eaed;--dim:#9aa1ab;--acc:#4fb99f;--warn:#d9a441}
 *{box-sizing:border-box}
@@ -59,7 +59,7 @@ input::placeholder{color:var(--dim)}
 @media(prefers-reduced-motion:no-preference){.row,button,.nav,.proj{transition:background .12s}}
 </style>
 <aside>
-  <div class=brand>Second brain</div>
+  <div class=brand>Memory</div>
   <div class="nav on" data-v=notes>Notes</div>
   <div class=nav data-v=board>Open items <span class=badge id=openN hidden></span></div>
   <div class=nav data-v=graph>Graph</div>
@@ -79,7 +79,7 @@ let project='',sel='',lastKey='',cur='notes';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const api=async p=>(await fetch(p)).json();
-const post=async(p,b)=>(await fetch(p,{method:'POST',headers:{'X-Brain':'1','Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+const post=async(p,b)=>(await fetch(p,{method:'POST',headers:{'X-BH':'1','Content-Type':'application/json'},body:JSON.stringify(b)})).json();
 
 function view(v){cur=v;
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
@@ -277,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('Host', '').split(':')[0] in ('127.0.0.1', 'localhost')
 
     def do_POST(self) -> None:
-        if not self.host_ok() or self.headers.get('X-Brain') != '1':
+        if not self.host_ok() or self.headers.get('X-BH') != '1':
             return self.send(b'forbidden', 'text/plain', 403)
         if urlparse(self.path).path != '/api/item':
             return self.send(b'not found', 'text/plain', 404)

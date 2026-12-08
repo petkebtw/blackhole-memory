@@ -1,12 +1,12 @@
 {
   "name": "blackhole",
-  "description": "blackhole-brain: a second brain for Claude Code. Memory, code lookup, delegation, token guards in one plugin.",
+  "description": "blackhole-memory: persistent memory for Claude Code. Memory, code lookup, delegation, token guards in one plugin.",
   "owner": { "name": "petkebtw" },
   "plugins": [
     {
-      "name": "blackhole-brain",
+      "name": "blackhole-memory",
       "source": "./plugin",
-      "description": "Second brain for the agent: recall past sessions, find code cheaply, delegate bulk work, track open items."
+      "description": "Persistent memory for the agent: recall past sessions, find code cheaply, delegate bulk work, track open items."
     }
   ]
 }

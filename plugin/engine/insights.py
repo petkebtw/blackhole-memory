@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Second-brain extras: open items, error->fix log, your corrections, per-project facts, weekly digest.
+"""Memory extras: open items, error->fix log, your corrections, per-project facts, weekly digest.
 
   recall.py open [--project P]        unresolved Open items across notes, newest first
   recall.py errors "<error text>"     past errors and what fixed them
@@ -16,7 +16,7 @@ import os
 import re
 from pathlib import Path
 
-import brain_sync as bs
+import bh_sync as bs
 from redact import redact_row
 
 STATE = bs.STATE_DIR / 'insights.json'

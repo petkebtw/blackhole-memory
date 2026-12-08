@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-STATE_DIR = Path(os.environ.get('BRAIN_STATE', HOME / '.local' / 'state' / 'brain-sync'))
+STATE_DIR = Path(os.environ.get('BH_STATE', HOME / '.local' / 'state' / 'bh-sync'))
 ERRORS = STATE_DIR / 'errors.jsonl'
 PREFS = STATE_DIR / 'prefs.jsonl'
 SEEN = STATE_DIR / 'preflight-seen.json'

@@ -14,9 +14,9 @@ elif tool == "Bash":
     target = redact(ti.get("command") or "")[:160]
 else:
     sys.exit(0)
-if not target or "/.local/state/brain-sync/" in target:
+if not target or "/.local/state/bh-sync/" in target:
     sys.exit(0)
-state = os.environ.get("BRAIN_STATE", os.path.expanduser("~/.local/state/brain-sync"))
+state = os.environ.get("BH_STATE", os.path.expanduser("~/.local/state/bh-sync"))
 os.makedirs(state, mode=0o700, exist_ok=True)
 try:
     db = sqlite3.connect(os.path.join(state, "events.db"), timeout=2)

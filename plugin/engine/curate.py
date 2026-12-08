@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Autonomous memory curator for the brain-sync vault.
+"""Autonomous memory curator for the bh-sync vault.
 
 curate           dry run, prints report
 curate --apply   writes Insights/Curation-<date>.md, Insights/Curated-Facts.md
@@ -15,7 +15,7 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
-import brain_sync as bs
+import bh_sync as bs
 import recall
 
 JACCARD = 0.5

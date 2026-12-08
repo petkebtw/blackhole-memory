@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/brain.py\" recall hook-start",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/bh.py\" recall hook-start",
             "timeout": 5
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/brain.py\" recall hook-prompt",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/bh.py\" recall hook-prompt",
             "timeout": 5
           }
         ]
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/brain.py\" preflight hook-pretool",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/bh.py\" preflight hook-pretool",
             "timeout": 5
           }
         ]
@@ -83,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/brain.py\" recall hook-precompact"
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/bh.py\" recall hook-precompact"
           }
         ]
       }
@@ -93,7 +93,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/brain.py\" brain_sync hook-stop"
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/bh.py\" bh_sync hook-stop"
           }
         ]
       }
@@ -103,7 +103,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/brain.py\" brain_sync hook-session-end"
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/bh.py\" bh_sync hook-session-end"
           }
         ]
       }

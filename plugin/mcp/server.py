@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Stdlib MCP stdio server wrapping brain-sync. No deps. Tools return short text only."""
+"""Stdlib MCP stdio server wrapping bh-sync. No deps. Tools return short text only."""
 import json, os, subprocess, sys
 
-D = os.environ.get("BRAIN_SYNC_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine")
+D = os.environ.get("BH_SYNC_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine")
 MAXC = 6000
 
 def run(script, args, timeout=60, cwd=None):
@@ -49,8 +49,8 @@ TOOLS = {
  "sync": ("Sync vault: ingest new sessions, auto-close open items.", S(), lambda a: run("recall.py", ["sync"], 300)),
  "delegate": ("Offload bounded mechanical work to another agent CLI; returns only its final answer. "
               "deepseek=free search/summaries/boilerplate; agy=research/long reading; codex=review. Never put secrets in task. "
-              "deepseek and agy are refused unless BRAIN_DELEGATE_TRUST=1 (they cannot be forced read-only); codex runs in a read-only sandbox. "
-              "write=true is refused unless BRAIN_ALLOW_WRITE=1 is set in the server environment.",
+              "deepseek and agy are refused unless BH_DELEGATE_TRUST=1 (they cannot be forced read-only); codex runs in a read-only sandbox. "
+              "write=true is refused unless BH_ALLOW_WRITE=1 is set in the server environment.",
     S(agent=s("deepseek|agy|codex", True), task=s("bounded task", True), cwd=s("working dir, must be inside the project"),
       write=b("allow edits (default read-only)")),
     lambda a: delegate(a)),
@@ -67,8 +67,8 @@ def delegate(a):
         return f"cwd must be inside {root}"
     flags = []
     if a.get("write"):
-        if os.environ.get("BRAIN_ALLOW_WRITE") != "1":
-            return "write refused: set BRAIN_ALLOW_WRITE=1 in the MCP server environment to allow edits"
+        if os.environ.get("BH_ALLOW_WRITE") != "1":
+            return "write refused: set BH_ALLOW_WRITE=1 in the MCP server environment to allow edits"
         flags.append("--write")
     return run("delegate.py", [*flags, "--cwd", cwd, "--", a["agent"], a["task"]], 330)
 
@@ -81,7 +81,7 @@ def handle(m):
     meth, id_ = m.get("method"), m.get("id")
     if meth == "initialize":
         reply(id_, {"protocolVersion": m.get("params", {}).get("protocolVersion", "2025-06-18"),
-                    "capabilities": {"tools": {}}, "serverInfo": {"name": "brain", "version": "0.1.0"}})
+                    "capabilities": {"tools": {}}, "serverInfo": {"name": "blackhole", "version": "0.1.0"}})
     elif meth == "tools/list":
         reply(id_, {"tools": [{"name": k, "description": d, "inputSchema": sch} for k, (d, sch, _) in TOOLS.items()]})
     elif meth == "tools/call":

@@ -8,7 +8,7 @@ import re
 import sys
 import time
 
-import brain_sync as bs
+import bh_sync as bs
 from insights import CORRECTION
 
 CACHE = bs.STATE_DIR / 'mood.json'
