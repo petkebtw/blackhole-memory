@@ -1,20 +1,46 @@
+<div align="center">
+
 # blackhole-memory
 
-Persistent memory for Claude Code. It remembers what you did in past sessions, finds code without dumping whole files into context, hands bulk work to other agent CLIs, and keeps track of what you left unfinished. One plugin, no config files to edit.
+<a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
+<img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+<img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?style=flat-square">
+<img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-brightgreen?style=flat-square">
 
-![The map: sessions as stars around a black hole](docs/media/map-overview.jpg)
+**Persistent memory for Claude Code.**
+It remembers past sessions, finds code without dumping whole files, hands bulk work to other agent CLIs, and tracks what you left unfinished.
+
+[**Install**](#quick-start) &nbsp;·&nbsp; [What you get](#what-you-get) &nbsp;·&nbsp; [Map](#the-map) &nbsp;·&nbsp; [Viewer](#the-local-viewer) &nbsp;·&nbsp; [Privacy](#cost-and-privacy) &nbsp;·&nbsp; [Config](#configuration)
+
+<img src="docs/media/map-overview.jpg" alt="The map: sessions as stars around a black hole" width="860">
 
 <sub>The map screenshots are from a real vault. The terminal and viewer shots use a made-up sample vault (`examples/`).</sub>
 
-## Install
+</div>
 
-You need the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), `python3` 3.9 or newer, and macOS, Linux or WSL.
+| | |
+|---|---|
+| **Remember** | Each session ends with a short markdown note: what happened, what was decided, what is still open. The next session gets only the digests that match, about 250 tokens at start. |
+| **Find** | `where` returns `file:line symbol`, so the agent reads 40 lines, not a whole file. |
+| **Delegate** | `delegate` sends searches, log summaries and boilerplate to another agent CLI and returns only the answer. |
+| **Track** | Unresolved "Open:" lines are tracked, closed when later work resolves them, and shown on a board. |
+| **Local** | Plain markdown vault, no network calls from the plugin, no dependencies beyond Python stdlib. |
+
+## Quick start
+
+Needs the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), `python3` 3.9+, and macOS, Linux or WSL.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/petkebtw/blackhole-memory/main/install.sh | bash
 ```
 
 Restart Claude Code, then run `/blackhole open`.
+
+> [!TIP]
+> No history yet? Add `--demo` to the installer. It writes a sample vault so every tool has something to show.
+
+<details>
+<summary>Installer options and manual install</summary>
 
 Options (pass after `bash -s --` when piping):
 
@@ -35,6 +61,8 @@ claude plugin install blackhole-memory@blackhole
 
 The companions are optional. `context-mode` keeps large tool output out of the conversation and `context7` fetches current library docs.
 
+</details>
+
 ## What you get
 
 ### Memory
@@ -53,25 +81,25 @@ When a session ends, a short note is written to a local vault (plain markdown): 
 
 Unresolved "Open:" lines from past sessions are tracked, closed automatically when later work resolves them, and shown on a board.
 
-![Real output of the tools against the sample vault](docs/media/terminal.png)
+<p align="center"><img src="docs/media/terminal.png" alt="Real output of the tools against the sample vault" width="800"></p>
 
 ## The map
 
 The vault is plain markdown with wikilinks, so any map or notes tool can read it. These shots use the map from [this MIT project](https://github.com/williamwasen/second-brain-black-hole), which is separate and not bundled.
 
-![Zoomed in: note titles around the black hole](docs/media/map-zoom.jpg)
+<p align="center"><img src="docs/media/map-zoom.jpg" alt="Zoomed in: note titles around the black hole" width="800"></p>
 
 | Home dashboard | Stats side panel |
 |---|---|
 | ![](docs/media/map-home.jpg) | ![](docs/media/map-you.jpg) |
 
-![Opening a note from the Pages panel](docs/media/map-pages.jpg)
+<p align="center"><img src="docs/media/map-pages.jpg" alt="Opening a note from the Pages panel" width="800"></p>
 
 ## The local viewer
 
 `/blackhole map` starts a small viewer at `http://127.0.0.1:37778`: notes with search, an open-items board, and a graph of projects and topics. It binds to localhost only.
 
-![Viewer tour: search a note, open items, graph](docs/media/viewer-tour.gif)
+<p align="center"><img src="docs/media/viewer-tour.gif" alt="Viewer tour: search a note, open items, graph" width="800"></p>
 
 <sub>[Full-quality video (mp4)](docs/media/viewer-tour.mp4)</sub>
 
@@ -117,6 +145,9 @@ Nine fictional sessions across three fictional projects.
 
 ## Configuration
 
+<details>
+<summary>Environment variables and rules file</summary>
+
 All optional, set as environment variables.
 
 | variable | default |
@@ -132,7 +163,12 @@ Personal project routing (aliases, which project a session started in `~` belong
 
 `delegate` needs at least one of `opencode`, `codex` or `agy` on your `PATH`. The installer tells you which it found. Without one, only `delegate` fails; everything else works. `deepseek` and `agy` also need `BH_DELEGATE_TRUST=1`, see Cost and privacy.
 
+</details>
+
 ## Layout
+
+<details>
+<summary>Repo layout</summary>
 
 ```
 .claude-plugin/marketplace.json   marketplace entry
@@ -145,6 +181,8 @@ examples/make-demo-vault.py       sample data
 docs/tools/                       scripts that made the screenshots and video
 install.sh
 ```
+
+</details>
 
 ## Known limits
 
