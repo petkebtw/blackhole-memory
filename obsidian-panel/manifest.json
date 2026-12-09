@@ -1,0 +1,9 @@
+{
+  "id": "blackhole-brain-panel",
+  "name": "Blackhole brain panel",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Sidebar over the black hole map: related notes, open items, search by meaning, and a local-model chat that finds a note and flies the map to it.",
+  "author": "petkebtw",
+  "isDesktopOnly": true
+}

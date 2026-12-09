@@ -4,7 +4,11 @@
 #   --minimal   plugin only
 #   --all       plugin + companions + caveman (terse reply style)
 #   --demo      also write a sample vault so you can try it without history
-#   --obsidian PATH  also build and install the Obsidian map plugin into that vault (needs node 18+)
+#   --obsidian PATH  also install the Obsidian plugins into that vault (needs node 18+). The memory vault always gets them.
+#   --no-obsidian    skip the Obsidian plugins
+#   --local          install Ollama and pull a local model (about 18 GB), for the Ask chat and `delegate local`
+#   --model NAME     model for --local (default qwen3:30b-a3b-instruct-2507-q4_K_M)
+#   --no-plugin      skip the Claude Code plugin steps (only the Obsidian plugins, launchers and --local)
 #   --uninstall remove the plugin (your vault and state are kept)
 set -euo pipefail
 
@@ -12,16 +16,21 @@ REPO="petkebtw/blackhole-memory"
 MARKET="blackhole"
 PLUGIN="blackhole-memory@${MARKET}"
 VAULT="${BH_VAULT:-$HOME/.local/share/blackhole-memory/vault}"
+MODEL_DEFAULT="qwen3:30b-a3b-instruct-2507-q4_K_M"
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m  %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx\033[0m  %s\n' "$*" >&2; exit 1; }
 
-MODE=default DEMO=0 UNINSTALL=0 OBS=
+MODE=default DEMO=0 UNINSTALL=0 OBS=() NO_OBS=0 LOCAL=0 NO_PLUGIN=0 MODEL="$MODEL_DEFAULT"
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
-    --obsidian) [ $# -gt 0 ] || die "--obsidian needs a vault path"; OBS="$1"; shift ;;
+    --obsidian) [ $# -gt 0 ] || die "--obsidian needs a vault path"; OBS+=("$1"); shift ;;
+    --no-obsidian) NO_OBS=1 ;;
+    --local) LOCAL=1 ;;
+    --model) [ $# -gt 0 ] || die "--model needs a model name"; MODEL="$1"; shift ;;
+    --no-plugin) NO_PLUGIN=1 ;;
     --minimal) MODE=minimal ;;
     --all) MODE=all ;;
     --demo) DEMO=1 ;;
@@ -31,13 +40,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-command -v claude >/dev/null  || die "Claude Code CLI not found. Install it first: https://docs.claude.com/en/docs/claude-code"
+[ "$NO_PLUGIN" = 1 ] || command -v claude >/dev/null  || die "Claude Code CLI not found. Install it first: https://docs.claude.com/en/docs/claude-code"
 command -v python3 >/dev/null || die "python3 not found (3.9 or newer needed)"
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || die "python3 is older than 3.9"
 
 if [ "$UNINSTALL" = 1 ]; then
   claude plugin uninstall "$PLUGIN" || true
   claude plugin marketplace remove "$MARKET" || true
+  rm -f "$HOME/.local/bin/bh-viewer" "$HOME/.local/bin/bh-local"
   say "removed. Your vault ($VAULT) and ~/.local/state/bh-sync were left alone."
   exit 0
 fi
@@ -52,21 +62,23 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
 fi
 [ -n "$HERE" ] && SRC="$HERE"
 
+if [ "$NO_PLUGIN" = 0 ]; then
 say "adding marketplace from $SRC"
 claude plugin marketplace add "$SRC" || warn "marketplace add failed or already present, continuing"
 say "installing $PLUGIN"
 claude plugin install "$PLUGIN"
+fi
 
 add_companion() {   # add_companion <plugin@marketplace> <marketplace-repo>
   local plugin="$1" repo="$2" name="${1#*@}"
   claude plugin marketplace add "$repo" >/dev/null 2>&1 || true
   if claude plugin install "$plugin" >/dev/null 2>&1; then say "installed $plugin"; else warn "could not install $plugin (skipping)"; fi
 }
-if [ "$MODE" != minimal ]; then
+if [ "$NO_PLUGIN" = 0 ] && [ "$MODE" != minimal ]; then
   add_companion context-mode@context-mode mksglu/context-mode
   add_companion context7@context7-marketplace upstash/context7
 fi
-if [ "$MODE" = all ]; then
+if [ "$NO_PLUGIN" = 0 ] && [ "$MODE" = all ]; then
   add_companion caveman@caveman JuliusBrussee/caveman
 fi
 
@@ -82,13 +94,101 @@ if [ "$DEMO" = 1 ]; then
   python3 "$ROOT/examples/make-demo-vault.py" "$VAULT"
 fi
 
-if [ -n "$OBS" ]; then
-  command -v node >/dev/null && command -v npm >/dev/null || die "node and npm are needed for --obsidian (node 18+)"
-  ROOT="$HERE"; [ -f "$ROOT/obsidian-map/package.json" ] || { ROOT="$(mktemp -d)"; git clone --depth 1 "https://github.com/$REPO" "$ROOT" >/dev/null 2>&1 || die "could not download $REPO"; }
-  say "building the Obsidian map plugin"
-  ( cd "$ROOT/obsidian-map" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null && npm run install:local -- "$OBS" )
+# Where the plugin's files ended up: the marketplace clone holds the Obsidian sources, the cache holds the running engine.
+MKT="$HOME/.claude/plugins/marketplaces/$MARKET"
+ENGINE=""
+for d in "$HOME/.claude/plugins/cache/$MARKET/blackhole-memory"/*/engine "$MKT/plugin/engine" "$HERE/plugin/engine"; do
+  [ -f "$d/viewer.py" ] && ENGINE="$d"
+done
+
+# Source tree for the Obsidian plugins: a local checkout, the marketplace clone, or a fresh clone.
+src_root() {
+  for r in "$HERE" "$MKT"; do [ -f "$r/obsidian-map/package.json" ] && [ -f "$r/obsidian-panel/main.js" ] && { echo "$r"; return; }; done
+  local t; t="$(mktemp -d)"
+  git clone --depth 1 "https://github.com/$REPO" "$t" >/dev/null 2>&1 || return 1
+  echo "$t"
+}
+
+install_obsidian() {   # install_obsidian <vault> <source root>
+  local v="$1" root="$2" dir
+  mkdir -p "$v/.obsidian/plugins/second-brain-black-hole" "$v/.obsidian/plugins/blackhole-brain-panel"
+  cp "$root/obsidian-map/main.js" "$root/obsidian-map/styles.css" "$root/obsidian-map/manifest.json" "$v/.obsidian/plugins/second-brain-black-hole/"
+  cp "$root/obsidian-panel/main.js" "$root/obsidian-panel/styles.css" "$root/obsidian-panel/manifest.json" "$v/.obsidian/plugins/blackhole-brain-panel/"
+  python3 - "$v/.obsidian/community-plugins.json" <<'PY'
+import json, os, sys
+p = sys.argv[1]
+cur = json.load(open(p)) if os.path.exists(p) else []
+for i in ("second-brain-black-hole", "blackhole-brain-panel"):
+    if i not in cur:
+        cur.append(i)
+json.dump(cur, open(p, "w"), indent=2)
+PY
+  say "Obsidian plugins installed in $v"
+}
+
+if [ "$NO_OBS" = 0 ]; then
+  if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
+    warn "node/npm not found, skipping the Obsidian plugins (need node 18+). Re-run with --no-plugin once node is installed."
+  elif ROOT="$(src_root)"; then
+    if [ ! -f "$ROOT/obsidian-map/main.js" ]; then
+      say "building the Obsidian map plugin (one-time npm install, about a minute)"
+      ( cd "$ROOT/obsidian-map" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null && npm run build:plugin >/dev/null ) || { warn "map plugin build failed, skipping Obsidian"; ROOT=""; }
+    fi
+    if [ -n "$ROOT" ]; then
+      for v in "$VAULT" "${OBS[@]:-}"; do [ -n "$v" ] && install_obsidian "$v" "$ROOT"; done
+    fi
+  else
+    warn "could not get the Obsidian plugin sources, skipping them"
+  fi
 fi
 
-say "done. Restart Claude Code, then try:  /blackhole open"
+# Launchers, so the viewer and the local chat are one command.
+if [ -n "$ENGINE" ]; then
+  mkdir -p "$HOME/.local/bin"
+  cat > "$HOME/.local/bin/bh-viewer" <<EOF
+#!/bin/sh
+# Starts the blackhole-memory viewer on http://127.0.0.1:37778
+E=\$(ls -d "\$HOME"/.claude/plugins/cache/$MARKET/blackhole-memory/*/engine 2>/dev/null | tail -1)
+exec python3 "\${E:-$ENGINE}/viewer.py" "\$@"
+EOF
+  cat > "$HOME/.local/bin/bh-local" <<EOF
+#!/bin/sh
+# Terminal chat with the local Ollama model (notes, memory search, code, forwarding to other AIs)
+E=\$(ls -d "\$HOME"/.claude/plugins/cache/$MARKET/blackhole-memory/*/engine 2>/dev/null | tail -1)
+exec python3 "\${E:-$ENGINE}/local_agent.py" chat "\$@"
+EOF
+  chmod +x "$HOME/.local/bin/bh-viewer" "$HOME/.local/bin/bh-local"
+  say "launchers: bh-viewer, bh-local (in ~/.local/bin)"
+else
+  warn "engine not found yet, skipped the bh-viewer and bh-local launchers (re-run after installing the plugin)"
+fi
+
+if [ "$LOCAL" = 1 ]; then
+  if ! command -v ollama >/dev/null && [ ! -x "$HOME/.local/bin/ollama" ]; then
+    case "$(uname -s)-$(uname -m)" in
+      Linux-x86_64) ASSET=ollama-linux-amd64.tar.zst ;;
+      Linux-aarch64|Linux-arm64) ASSET=ollama-linux-arm64.tar.zst ;;
+      *) ASSET="" ;;
+    esac
+    if [ -z "$ASSET" ]; then warn "install Ollama yourself from https://ollama.com/download, then run: ollama pull $MODEL"
+    elif ! command -v zstd >/dev/null; then warn "zstd is needed to unpack Ollama. Install it and re-run with --local --no-plugin"
+    else
+      say "installing Ollama into ~/.local"
+      curl -fsSL "https://github.com/ollama/ollama/releases/latest/download/$ASSET" | zstd -dc | tar -x -C "$HOME/.local" || warn "Ollama download failed"
+    fi
+  fi
+  OLL="$(command -v ollama || echo "$HOME/.local/bin/ollama")"
+  if [ -x "$OLL" ]; then
+    curl -fs http://127.0.0.1:11434/api/version >/dev/null 2>&1 || { nohup "$OLL" serve >/dev/null 2>&1 & sleep 4; }
+    say "pulling $MODEL (large download)"
+    "$OLL" pull "$MODEL" || warn "model pull failed, run: ollama pull $MODEL"
+    [ "$MODEL" = "$MODEL_DEFAULT" ] || echo "   set BH_LOCAL_MODEL=$MODEL so the chat uses it"
+  fi
+fi
+
+say "done."
+[ "$NO_PLUGIN" = 1 ] || echo "   Restart Claude Code, then try:  /blackhole open"
 echo "   vault: $VAULT   (override with BH_VAULT)"
+echo "   viewer: bh-viewer   then http://127.0.0.1:37778   (chat: the Ask tab, or bh-local in a terminal)"
+[ "$NO_OBS" = 1 ] || echo "   Obsidian: open the vault above, turn off Restricted mode in Settings > Community plugins, then enable the two Blackhole plugins"
 echo "   Session summaries use 'claude -p --model haiku' in the background. See README, section Cost."

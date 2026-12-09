@@ -59,7 +59,12 @@ Add these after `bash -s --` when piping:
 | `--minimal` | Installs only the plugin |
 | `--all` | Everything above, plus `caveman` (shorter replies) |
 | `--demo` | Adds a sample vault so you can try it with no history |
-| `--obsidian PATH` | Also builds the Obsidian map plugin and installs it into that vault (needs Node 18+) |
+| *(Obsidian)* | With Node 18+ the installer also puts the map and the Blackhole brain panel into the memory vault. Open that vault, turn off Restricted mode, enable both plugins. |
+| `--obsidian PATH` | Also installs the two Obsidian plugins into another vault (repeatable) |
+| `--no-obsidian` | Skips the Obsidian plugins |
+| `--local` | Installs Ollama and pulls a local model (about 18 GB) for the Ask chat and `delegate local` |
+| `--model NAME` | Model for `--local` (default `qwen3:30b-a3b-instruct-2507-q4_K_M`; set `BH_LOCAL_MODEL` to match) |
+| `--no-plugin` | Skips the Claude Code steps. Handy to add Obsidian or the local model later |
 | `--uninstall` | Removes the plugin. Your notes are kept. |
 
 Prefer to do it by hand?
@@ -72,6 +77,13 @@ claude plugin install blackhole-memory@blackhole
 The helpers are optional. `context-mode` keeps big tool output out of the chat and `context7` fetches current library docs.
 
 </details>
+
+## 💬 Local model and chat
+
+Run `bh-viewer`, open `http://127.0.0.1:37778` and use the **Chat** tab. In Obsidian the **Ask** tab of the brain panel does the same. A local Ollama model searches your notes, opens the one you ask for (the map flies to it and a Back button brings the chat back), lists and closes open items, writes notes into `Local agent notes/`, writes code, and can hand a job to another AI. `bh-local` is the terminal version. Nothing leaves your computer unless you forward a job.
+
+Install it with `--local`, or add it later: `curl -fsSL https://raw.githubusercontent.com/petkebtw/blackhole-memory/main/install.sh | bash -s -- --no-plugin --local`.
+`delegate` accepts `local` as an agent too. Edits from it need `BH_ALLOW_WRITE=1`.
 
 ## 🗺️ Obsidian plugin and map
 

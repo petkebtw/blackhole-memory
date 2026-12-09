@@ -6,6 +6,7 @@ The other agent reads the files itself, so their contents never enter Claude's c
   delegate.py deepseek "TASK"   opencode, free DeepSeek model: bulk search, summaries, boilerplate, first-pass review
   delegate.py codex "TASK"      codex exec: second opinion, code review, isolated edits (add --write)
   delegate.py agy "TASK"        Antigravity CLI: research and long-context reading (read-only is by prompt only)
+  delegate.py local "TASK"      local Ollama model (BH_LOCAL_MODEL) with memory/note/file tools; stays on this PC (add --write for notes/files)
   Options: --cwd DIR  --write (allow edits; default is read-only)  --max-chars N (default 2500)  --timeout SEC (default 300)
 Task text goes to a third-party service: never include secrets.
 
@@ -39,7 +40,7 @@ def run(cmd: list[str], cwd: str, timeout: int) -> tuple[int, str, str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('agent', choices=['deepseek', 'codex', 'agy'])
+    ap.add_argument('agent', choices=['deepseek', 'codex', 'agy', 'local'])
     ap.add_argument('task')
     ap.add_argument('--cwd', default=os.getcwd())
     ap.add_argument('--write', action='store_true')
@@ -57,6 +58,10 @@ def main() -> None:
             code, stdout, err = run(['codex', 'exec', '--skip-git-repo-check', '--ephemeral', '-C', a.cwd,
                                      '-s', 'workspace-write' if a.write else 'read-only', '-o', out.name, prompt], a.cwd, a.timeout)
             text = out.read().strip() or stdout.strip()
+    elif a.agent == 'local':
+        code, stdout, err = run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'local_agent.py'), 'ask', '--cwd', a.cwd]
+                                + (['--write'] if a.write else []) + [prompt], a.cwd, a.timeout)
+        text = stdout.strip()
     elif a.agent == 'deepseek':
         code, stdout, err = run(['opencode', 'run', '-m', DEEPSEEK_MODEL] + (['--auto'] if a.write else []) + [prompt], a.cwd, a.timeout)
         text = stdout.strip()

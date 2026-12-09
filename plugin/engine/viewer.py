@@ -3,7 +3,8 @@
 
   python3 viewer.py [--port 37778]     then open http://127.0.0.1:37778
 
-Views: Notes (search + rendered note), Open items (board with done/drop/reopen), Graph (entities, click for history).
+Views: Notes (search + rendered note), Open items (board with done/drop/reopen), Graph (entities, click for history),
+Chat (talk to the local Ollama agent from local_agent.py; its file writes stay in BH_CHAT_CWD, default <vault>/../workspace).
 Binds to 127.0.0.1 only and rejects other Host headers (DNS rebinding). Writes (POST /api/item) also need the
 X-BH header, which a cross-site page cannot send without a CORS preflight this server never answers.
 """
@@ -15,8 +16,16 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import os
+import threading
+from pathlib import Path
+
 import recall
 import store
+
+CHATS: dict[str, list] = {}
+CHAT_LOCK = threading.Lock()
+CHAT_CWD = Path(os.environ.get('BH_CHAT_CWD') or recall.bs.VAULT.parent / 'workspace')
 
 PAGE = r"""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Memory</title>
@@ -55,6 +64,18 @@ input::placeholder{color:var(--dim)}
 #cv{flex:1;min-width:0;width:0;height:100%;display:block;cursor:pointer}
 #gside{width:340px;background:var(--s1);padding:20px;overflow:auto}
 #tip{position:fixed;pointer-events:none;background:var(--s3);padding:3px 8px;border-radius:5px;font-size:12.5px;display:none}
+#v-chat{flex-direction:column}
+#msgs{flex:1;overflow:auto;padding:20px 20px 8px;min-height:0}
+.msg{max-width:78ch;margin:0 auto 18px}.msg.me{background:var(--s2);border-radius:10px;padding:10px 14px}
+.msg p{margin:0 0 8px}.msg pre{background:var(--s1);border-radius:8px;padding:12px 14px;overflow:auto;margin:0 0 10px;font-size:13px;line-height:1.5}
+.msg pre code{background:none;padding:0}.msg code{background:var(--s3);padding:1px 5px;border-radius:4px;font-size:13px}
+.msg ul{padding-left:20px;margin:0 0 8px}.msg h1,.msg h2,.msg h3{font-size:15px;margin:14px 0 6px}
+.tool{max-width:87ch;margin:-8px auto 12px;color:var(--dim);font-size:12.5px}
+#composer{display:flex;gap:10px;padding:12px 20px 18px;max-width:calc(78ch + 40px);width:100%;margin:0 auto}
+#composer textarea{flex:1;resize:none;background:var(--s2);color:var(--fg);border:0;border-radius:8px;padding:10px 12px;font:inherit;max-height:30vh}
+#composer textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#chatbar{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;color:var(--dim);font-size:12.5px}
+body.embed{grid-template-columns:1fr}body.embed aside{display:none}body.embed #chatbar{padding-top:12px}
 @media(max-width:860px){body{grid-template-columns:1fr;height:auto}aside{flex-direction:row;flex-wrap:wrap}main{height:auto}#v-notes.on{display:block}#gside{display:none}}
 @media(prefers-reduced-motion:no-preference){.row,button,.nav,.proj{transition:background .12s}}
 </style>
@@ -63,6 +84,7 @@ input::placeholder{color:var(--dim)}
   <div class="nav on" data-v=notes>Notes</div>
   <div class=nav data-v=board>Open items <span class=badge id=openN hidden></span></div>
   <div class=nav data-v=graph>Graph</div>
+  <div class=nav data-v=chat>Chat</div>
   <div class=cap>Projects</div><div id=projs></div>
 </aside>
 <main>
@@ -71,6 +93,11 @@ input::placeholder{color:var(--dim)}
     <div class=col><div class=doc id=detail><div class=empty>Pick a note.</div></div></div>
   </section>
   <section class=view id=v-board></section>
+  <section class=view id=v-chat>
+    <div id=chatbar><span id=cstat>Local model. Notes save to the vault, code goes to the workspace folder.</span><button id=cnew>New chat</button></div>
+    <div id=msgs><div class=empty id=cempty>Ask it to write a note, code something, search past sessions, or hand a job to another AI.</div></div>
+    <form id=composer><textarea id=cin rows=2 placeholder="Message  (Enter sends, Shift+Enter for a new line)" aria-label=Message></textarea><button class=go id=csend type=submit>Send</button></form>
+  </section>
   <section class=view id=v-graph><canvas id=cv></canvas><div id=gside><div class=empty>Click an entity to see its history.</div></div></section>
 </main>
 <div id=tip></div>
@@ -84,7 +111,7 @@ const post=async(p,b)=>(await fetch(p,{method:'POST',headers:{'X-BH':'1','Conten
 function view(v){cur=v;
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
   document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
-  if(v==='board')loadBoard();if(v==='graph')loadGraph();if(v==='notes')refresh(true)}
+  if(v==='board')loadBoard();if(v==='graph')loadGraph();if(v==='notes')refresh(true);if(v==='chat')$('cin').focus()}
 document.querySelectorAll('.nav').forEach(n=>n.onclick=()=>view(n.dataset.v));
 
 async function loadProjects(){
@@ -179,8 +206,40 @@ $('cv').onclick=async e=>{const n=pick(e);if(!n)return;const box=$('gside');box.
     d.onclick=()=>{project='';view('notes');openNote(r.id)};box.append(d)}};
 addEventListener('resize',()=>{if(cur==='graph')loadGraph()});
 
+// chat: streams NDJSON from /api/chat; reply is re-rendered as text nodes only (no innerHTML)
+let sid=Math.random().toString(36).slice(2),busy=false;
+function mdTo(box,text){box.replaceChildren();let ul=null,code=null;
+  for(const line of text.split('\n')){
+    if(line.startsWith('```')){if(code){code=null}else{const pre=el('pre'),c=el('code','');pre.append(c);box.append(pre);code=c;ul=null}continue}
+    if(code){code.textContent+=(code.textContent?'\n':'')+line;continue}
+    let m;
+    if(m=line.match(/^(#{1,3})\s+(.*)/)){ul=null;const h=el('h2');inline(h,m[2]);box.append(h)}
+    else if(m=line.match(/^\s*[-*]\s+(.*)/)){if(!ul){ul=el('ul');box.append(ul)}const li=el('li');inline(li,m[1]);ul.append(li)}
+    else if(line.trim()){ul=null;const p=el('p');inline(p,line);box.append(p)}else ul=null}}
+async function send(text){
+  if(busy||!text.trim())return;busy=true;$('csend').disabled=true;$('cempty')&&$('cempty').remove();
+  const box=$('msgs'),stick=()=>{box.scrollTop=box.scrollHeight};
+  box.append(el('div','msg me',text));let ai=null,raw='';stick();
+  try{
+    const r=await fetch('/api/chat',{method:'POST',headers:{'X-BH':'1','Content-Type':'application/json'},body:JSON.stringify({sid,text})});
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+    for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+      let i;while((i=buf.indexOf('\n'))>=0){const ev=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);
+        if(ev.t==='status')$('cstat').textContent=ev.v?'Starting the model, first reply can take a minute.':'Local model. Notes save to the vault, code goes to the workspace folder.';
+        else if(ev.t==='tok'){if(!ai){ai=el('div','msg');box.append(ai)}raw+=ev.v;mdTo(ai,raw)}
+        else if(ev.t==='tool'){box.append(el('div','tool','used '+ev.v));ai=null;raw=''}
+        else if(ev.t==='err')box.append(el('div','tool','error: '+ev.v));
+        stick()}}
+  }catch(e){box.append(el('div','tool','error: '+e.message))}
+  busy=false;$('csend').disabled=false;$('cin').focus();stick()}
+$('composer').onsubmit=e=>{e.preventDefault();const t=$('cin').value;$('cin').value='';send(t)};
+$('cin').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('composer').requestSubmit()}};
+$('cnew').onclick=async()=>{await post('/api/chat/reset',{sid});sid=Math.random().toString(36).slice(2);
+  $('msgs').replaceChildren(el('div','empty','New chat.'));$('cin').focus()};
+
 loadProjects();refresh(true);api('/api/board').then(b=>{$('openN').hidden=false;$('openN').textContent=b.open.length});
-if(['board','graph'].includes(location.hash.slice(1)))view(location.hash.slice(1));
+if(['board','graph','chat'].includes(location.hash.slice(1)))view(location.hash.slice(1));
+if(location.search.includes('embed=1')){document.body.classList.add('embed');view('chat')}
 setInterval(()=>{refresh(false);loadProjects()},6000);
 </script>"""
 
@@ -276,10 +335,61 @@ class Handler(BaseHTTPRequestHandler):
     def host_ok(self) -> bool:
         return self.headers.get('Host', '').split(':')[0] in ('127.0.0.1', 'localhost')
 
+    def chat(self) -> None:
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 20000)))
+            sid, text = str(body['sid'])[:40], str(body['text']).strip()[:8000]
+        except (ValueError, KeyError, TypeError):
+            return self.json({'ok': False}, 400)
+        if not text:
+            return self.json({'ok': False}, 400)
+        import local_agent as la
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/x-ndjson')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+
+        def emit(t: str, v: str = '') -> None:
+            self.wfile.write((json.dumps({'t': t, 'v': v}) + '\n').encode())
+            self.wfile.flush()
+        try:
+            with CHAT_LOCK:  # one model, one conversation at a time
+                emit('status', 'loading model' if not la.up() else '')
+                la.ensure_server()
+                if len(CHATS) > 20 and sid not in CHATS:
+                    CHATS.pop(next(iter(CHATS)))
+                msgs = CHATS.setdefault(sid, [{'role': 'system', 'content': la.SYSTEM}])
+                if len(msgs) > 40:
+                    keep = msgs[-36:]
+                    while keep and keep[0]['role'] != 'user':
+                        keep.pop(0)
+                    msgs[:] = msgs[:1] + keep
+                msgs.append({'role': 'user', 'content': text})
+                CHAT_CWD.mkdir(parents=True, exist_ok=True)
+                la.turn(msgs, la.Tools(str(CHAT_CWD), True, ui=lambda ev: emit('ui', json.dumps(ev))), lambda t: emit('tok', t),
+                        lambda n, a: emit('tool', f"{n} {json.dumps(a, ensure_ascii=False)[:100]}"))
+            emit('end')
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except SystemExit as e:
+            emit('err', str(e))
+        except Exception as e:
+            emit('err', f'{type(e).__name__}: {e}')
+
     def do_POST(self) -> None:
         if not self.host_ok() or self.headers.get('X-BH') != '1':
             return self.send(b'forbidden', 'text/plain', 403)
-        if urlparse(self.path).path != '/api/item':
+        path = urlparse(self.path).path
+        if path == '/api/chat':
+            return self.chat()
+        if path == '/api/chat/reset':
+            try:
+                CHATS.pop(str(json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 500)))['sid'])[:40], None)
+            except (ValueError, KeyError, TypeError):
+                return self.json({'ok': False}, 400)
+            return self.json({'ok': True})
+        if path != '/api/item':
             return self.send(b'not found', 'text/plain', 404)
         try:
             size = min(int(self.headers.get('Content-Length', 0)), 2000)
