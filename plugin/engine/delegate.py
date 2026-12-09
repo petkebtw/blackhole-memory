@@ -6,7 +6,7 @@ The other agent reads the files itself, so their contents never enter Claude's c
   delegate.py deepseek "TASK"   opencode, free DeepSeek model: bulk search, summaries, boilerplate, first-pass review
   delegate.py codex "TASK"      codex exec: second opinion, code review, isolated edits (add --write)
   delegate.py agy "TASK"        Antigravity CLI: research and long-context reading (read-only is by prompt only)
-  delegate.py local "TASK"      local Ollama model (BH_LOCAL_MODEL) with memory/note/file tools; stays on this PC (add --write for notes/files)
+  delegate.py local "TASK"      local Ollama model (BH_LOCAL_MODEL) with memory/note/file tools; runs on this PC and never forwards on (add --write for notes/files)
   Options: --cwd DIR  --write (allow edits; default is read-only)  --max-chars N (default 2500)  --timeout SEC (default 300)
 Task text goes to a third-party service: never include secrets.
 

@@ -4,7 +4,7 @@
   python3 viewer.py [--port 37778]     then open http://127.0.0.1:37778
 
 Views: Notes (search + rendered note), Open items (board with done/drop/reopen), Graph (entities, click for history),
-Chat (talk to the local Ollama agent from local_agent.py; its file writes stay in BH_CHAT_CWD, default <vault>/../workspace).
+Chat (talk to the local Ollama agent from local_agent.py; its file writes stay in BH_CHAT_CWD; BH_CHAT_READONLY=1 turns chat writes off, default <vault>/../workspace).
 Binds to 127.0.0.1 only and rejects other Host headers (DNS rebinding). Writes (POST /api/item) also need the
 X-BH header, which a cross-site page cannot send without a CORS preflight this server never answers.
 """
@@ -367,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
                     msgs[:] = msgs[:1] + keep
                 msgs.append({'role': 'user', 'content': text})
                 CHAT_CWD.mkdir(parents=True, exist_ok=True)
-                la.turn(msgs, la.Tools(str(CHAT_CWD), True, ui=lambda ev: emit('ui', json.dumps(ev))), lambda t: emit('tok', t),
+                la.turn(msgs, la.Tools(str(CHAT_CWD), os.environ.get('BH_CHAT_READONLY') != '1', ui=lambda ev: emit('ui', json.dumps(ev))), lambda t: emit('tok', t),
                         lambda n, a: emit('tool', f"{n} {json.dumps(a, ensure_ascii=False)[:100]}"))
             emit('end')
         except (BrokenPipeError, ConnectionResetError):

@@ -1,6 +1,6 @@
 {
   "name": "blackhole-memory",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "All-in-one persistent memory for the agent: memory recall, code lookup, delegation, open-item tracking, token guards. Backed by bh-sync.",
   "author": {
     "name": "petkebtw"

@@ -4,7 +4,8 @@
   local_agent.py chat [--cwd DIR] [--read-only]   interactive: talk to it, it codes, writes notes, forwards tasks
   local_agent.py ask  [--cwd DIR] [--write] TASK  one shot: print the final answer (used by delegate.py local)
 
-Tools: recall_search, recall_get, read_file, list_notes, note_write, write_file, delegate_to.
+Tools: recall_search, recall_get, vault_search, find_note, open_note, open_items, mark_item, read_file, list_notes, note_write, write_file,
+and delegate_to, which is off unless BH_LOCAL_DELEGATE=1 (and never available in `ask`).
 Everything runs on this machine. Files are touched only inside --cwd; notes only inside the vault's local-notes/.
 Writes (note_write, write_file) are on in chat unless --read-only, and in ask only with --write.
 Env: BH_LOCAL_MODEL, BH_LOCAL_CTX, BH_OLLAMA_HOST, BH_VAULT, BH_NOTES_DIR (where notes go; default <vault>/local-notes).
@@ -45,9 +46,12 @@ SYSTEM = (
     'Use open_items to list their open items and mark_item to close or drop one when asked. '
     'Use recall_search only for blackhole-memory digests. Never say you cannot find something before trying find_note with different keywords. '
     'Show code in a fenced block in your reply. Call write_file only when the user explicitly says to save, create or change a file. Call note_write only when the user asks for a note. '
-    'Use delegate_to to forward a bounded job to another AI (deepseek, agy, codex); never put secrets in the task. '
     'Never invent file contents: read_file first.'
 )
+
+
+def delegate_on() -> bool:
+    return os.environ.get('BH_LOCAL_DELEGATE') == '1'
 
 
 def tool_schema(name: str, desc: str, props: dict, req: list[str]) -> dict:
@@ -183,6 +187,8 @@ class Tools:
         return f'wrote {p} ({len(content)} chars)'
 
     def t_delegate_to(self, agent: str, task: str) -> str:
+        if not delegate_on():
+            return 'refused: forwarding to other AIs is off. The user must set BH_LOCAL_DELEGATE=1 to allow it.'
         if agent not in OTHER_AGENTS:
             return f'agent must be one of {OTHER_AGENTS}'
         if not self.write and agent != 'codex':
@@ -214,7 +220,8 @@ def ensure_server() -> None:
 
 
 def chat_once(messages: list[dict], on_token=None) -> dict:
-    body = json.dumps({'model': MODEL, 'messages': messages, 'tools': TOOLS, 'stream': True, 'keep_alive': '15m',
+    tools = [t for t in TOOLS if t['function']['name'] != 'delegate_to' or delegate_on()]
+    body = json.dumps({'model': MODEL, 'messages': messages, 'tools': tools, 'stream': True, 'keep_alive': '15m',
                        'options': {'num_ctx': CTX, 'temperature': 0.4}}).encode()
     req = urllib.request.Request(HOST + '/api/chat', body, {'Content-Type': 'application/json'})
     content, calls = '', []
@@ -273,7 +280,9 @@ def main() -> None:
     q.add_argument('--write', action='store_true')
     a = ap.parse_args()
     ensure_server()
-    messages = [{'role': 'system', 'content': SYSTEM}]
+    if a.mode == 'ask':
+        os.environ.pop('BH_LOCAL_DELEGATE', None)  # one-shot runs started by another agent never forward on
+    messages = [{'role': 'system', 'content': SYSTEM + (' Use delegate_to to forward a bounded job to another AI (deepseek, agy, codex); never put secrets in the task.' if delegate_on() else '')}]
     if a.mode == 'ask':
         messages.append({'role': 'user', 'content': a.task})
         print(turn(messages, Tools(a.cwd, a.write)))
