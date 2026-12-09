@@ -21,6 +21,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.request
 from pathlib import Path
 
@@ -267,19 +268,20 @@ def tool_label(name: str, a: dict) -> str:
     shown = TOOL_NAMES.get(name, name.replace('_', ' ').title())
     key = next((k for k in ('command', 'path', 'query', 'title', 'id', 'agent') if k in a), None)
     arg = str(a[key]) if key else (json.dumps(a, ensure_ascii=False) if a else '')
-    arg = ' '.join(arg.split())
+    arg = clean(' '.join(arg.split()))
     return f'{shown}({arg[:90] + "…" if len(arg) > 90 else arg})'
 
 
 def result_lines(name: str, a: dict, res: str) -> list[str]:
     lines: list[str] = []
+    res = clean(res)
     first = res.strip().split('\n')[0] if res.strip() else '(no output)'
     more = max(0, len(res.strip().split('\n')) - 1)
     if res.startswith(('refused', 'the user declined', 'no such', 'old text')):
         lines.append(f'{RED}{first[:150]}{RESET}')
     elif name == 'edit_file' and res.startswith('edited'):
-        old, new = str(a.get('old', '')).split('\n'), str(a.get('new', '')).split('\n')
-        lines.append(f'Updated {Path(str(a.get("path", ""))).name} with {len(new)} additions and {len(old)} removals')
+        old, new = clean(str(a.get('old', ''))).split('\n'), clean(str(a.get('new', ''))).split('\n')
+        lines.append(f'Updated {clean(Path(str(a.get("path", ""))).name)} with {len(new)} additions and {len(old)} removals')
         for ln in old[:6]:
             lines.append(f'{RED}- {ln[:width() - 12]}{RESET}')
         for ln in new[:6]:
@@ -308,13 +310,21 @@ def getkey() -> bytes:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
 
-CONTROL = re.compile(r'[\x00-\x08\x0b-\x1f\x7f\x80-\x9f]')
+BAD_CATS = ('Cc', 'Cf', 'Zl', 'Zp', 'Co', 'Cn')  # control, format (bidi, zero width), separators, private, unassigned
+
+
+def clean(s: str) -> str:
+    """Untrusted text (model tokens, tool output, file names) made safe for the terminal: no ESC, no bidi or invisible characters."""
+    return ''.join(c if c in '\n\t' or unicodedata.category(c) not in BAD_CATS
+                   else (f'\\x{ord(c):02x}' if ord(c) < 256 else f'\\u{ord(c):04x}') for c in s)
+
+
 
 
 def confirm_cmd(cmd: str) -> bool:
     """Claude Code style permission menu. Defaults to No, so a stray Enter never runs a command."""
-    if CONTROL.search(cmd):  # escape codes could redraw this prompt and hide what really runs
-        out(f'  {RED}refused: the command contains control characters: {cmd!r}{RESET}')
+    if clean(cmd) != cmd:  # escape codes, bidi or zero-width characters could redraw this prompt and hide what really runs
+        out(f'  {RED}refused: the command contains control or invisible characters: {clean(cmd)!r}{RESET}')
         return False
     out(f'{DIM}  ┌─ command{RESET}')
     for ln in cmd.split('\n'):
@@ -334,6 +344,9 @@ def confirm_cmd(cmd: str) -> bool:
 
     if not sys.stdin.isatty():
         return False
+    import termios
+    time.sleep(0.4)  # keys typed ahead while the model worked must not answer this prompt
+    termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
     draw(True)
     while True:
         k = getkey()
@@ -370,7 +383,7 @@ def run_turn(messages: list[dict], tools: la.Tools, text: str, images: list[tupl
                 return
             sys.stdout.write(f'{BOLD}●{RESET} ')
             st['open'] = True
-        sys.stdout.write(t.replace('\n', '\n  '))
+        sys.stdout.write(clean(t).replace('\n', '\n  '))
         sys.stdout.flush()
 
     def on_tool(name: str, a: dict) -> None:
@@ -386,7 +399,7 @@ def run_turn(messages: list[dict], tools: la.Tools, text: str, images: list[tupl
     try:
         content = text
         for k, p in images:
-            out(f'{GREEN}●{RESET} {BOLD}Image(#{k} {p.name}){RESET}')
+            out(f'{GREEN}●{RESET} {BOLD}Image(#{k} {clean(p.name)}){RESET}')
             spin.start()
             desc = la.describe_image(str(p), text)
             spin.stop()
@@ -406,7 +419,7 @@ def run_turn(messages: list[dict], tools: la.Tools, text: str, images: list[tupl
         spin.stop()
         end_text()
         del messages[snap:]
-        out(f'  {GREY}⎿{RESET}  {RED}{e}{RESET}')
+        out(f'  {GREY}⎿{RESET}  {RED}{clean(str(e))}{RESET}')
 
 
 def box(lines: list[str]) -> str:
