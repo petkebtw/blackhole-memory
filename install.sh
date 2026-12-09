@@ -67,6 +67,9 @@ say "adding marketplace from $SRC"
 claude plugin marketplace add "$SRC" || warn "marketplace add failed or already present, continuing"
 say "installing $PLUGIN"
 claude plugin install "$PLUGIN"
+# "install" does nothing when it is already there, so pull the newest marketplace and plugin explicitly.
+claude plugin marketplace update "$MARKET" >/dev/null 2>&1 || true
+claude plugin update "$PLUGIN" 2>&1 | tail -1 || true
 fi
 
 add_companion() {   # add_companion <plugin@marketplace> <marketplace-repo>
