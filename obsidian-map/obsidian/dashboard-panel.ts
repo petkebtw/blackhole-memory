@@ -26,33 +26,52 @@ export class DashboardPanel {
   private readonly results: HTMLElement;
   private readonly recentEl: HTMLElement;
   private readonly changedEl: HTMLElement;
+  private readonly showTab: (name: 'search' | 'overview' | 'recent') => void;
 
   constructor(host: HTMLElement, private readonly actions: DashboardActions,
     registerDomEvent: (el: HTMLElement, type: string, callback: (event: Event) => void) => void) {
     const panel = host.createDiv({cls: 'sbbh-dash', attr: {role: 'dialog', 'aria-label': 'Home dashboard'}});
     panel.hide();
+    // Segmented tabs like the reference: Search, Overview, Recent, then palette and close.
     const top = panel.createDiv({cls: 'sbbh-dash-top'});
-    const title = top.createEl('h2', {text: 'Home'});
-    const date = title.createSpan({cls: 'sbbh-dash-date'});
+    const tabs = top.createDiv({cls: 'sbbh-dash-tabs', attr: {role: 'tablist'}});
     const buttons = top.createDiv({cls: 'sbbh-dash-actions'});
     // Quiet palette button: opens the chart color picker.
     const palette = buttons.createEl('button', {cls: 'clickable-icon sbbh-dash-palette', attr: {type: 'button', 'aria-label': 'Chart color'}});
     setIcon(palette, 'palette');
     const close = buttons.createEl('button', {cls: 'sbbh-dash-close', text: '×', attr: {type: 'button', 'aria-label': 'Close Home'}});
     registerDomEvent(close, 'click', () => actions.onClose());
+    const date = panel.createDiv({cls: 'sbbh-dash-date'});
+    const panes = {
+      search: panel.createDiv({cls: 'sbbh-dash-pane', attr: {role: 'tabpanel'}}),
+      overview: panel.createDiv({cls: 'sbbh-dash-pane', attr: {role: 'tabpanel'}}),
+      recent: panel.createDiv({cls: 'sbbh-dash-pane', attr: {role: 'tabpanel'}}),
+    };
+    const tabButtons: HTMLElement[] = [];
+    const showTab = (name: keyof typeof panes) => {
+      for (const key of Object.keys(panes) as (keyof typeof panes)[]) panes[key].toggleClass('is-active', key === name);
+      tabButtons.forEach(button => { const on = button.dataset.tab === name; button.toggleClass('is-active', on); button.setAttribute('aria-selected', String(on)); });
+      if (name === 'search') window.setTimeout(() => this.search.focus(), 0);
+    };
+    for (const [name, label] of [['search', 'Search'], ['overview', 'Overview'], ['recent', 'Recent']] as const) {
+      const button = tabs.createEl('button', {cls: 'sbbh-dash-tab', text: label, attr: {type: 'button', role: 'tab', 'data-tab': name}});
+      tabButtons.push(button);
+      registerDomEvent(button, 'click', () => showTab(name));
+    }
+    this.showTab = showTab;
     // Search every note by title; Enter or click opens the first match.
-    const searchWrap = panel.createDiv({cls: 'sbbh-dash-search'});
+    const searchWrap = panes.search.createDiv({cls: 'sbbh-dash-search'});
     setIcon(searchWrap.createSpan({cls: 'sbbh-dash-search-icon'}), 'search');
     this.search = searchWrap.createEl('input', {attr: {type: 'search', placeholder: 'Search every page…', 'aria-label': 'Search notes', spellcheck: 'false'}});
-    this.results = searchWrap.createDiv({cls: 'sbbh-dash-results'});
+    this.results = panes.search.createDiv({cls: 'sbbh-dash-results'});
     this.results.hide();
     registerDomEvent(this.search, 'input', () => this.renderResults());
     registerDomEvent(this.search, 'keydown', event => {
       const key = (event as KeyboardEvent).key;
       if (key === 'Enter') { const first = this.matches()[0]; if (first !== undefined) actions.onNote(first); }
     });
-    const kpis = panel.createDiv({cls: 'kpis'});
-    const grid = panel.createDiv({cls: 'dash-grid'});
+    const kpis = panes.overview.createDiv({cls: 'kpis'});
+    const grid = panes.overview.createDiv({cls: 'dash-grid'});
     const card = (heading: string, sub: string, cls: string) => {
       const section = grid.createEl('section', {cls: 'chart-card'});
       section.createEl('h3', {text: heading});
@@ -62,7 +81,7 @@ export class DashboardPanel {
     const activity = card('Notes updated', 'Per day, last 30 days', 'chart');
     const groups = card('Ideas by group', 'Headings per group · select to fly there', 'bar-list');
     const connected = card('Most connected notes', 'Links to other notes · select to open', 'bar-list');
-    const lists = panel.createDiv({cls: 'sbbh-dash-lists'});
+    const lists = panes.recent.createDiv({cls: 'sbbh-dash-lists'});
     const listCard = (heading: string) => {
       const section = lists.createEl('section', {cls: 'sbbh-dash-listcard'});
       section.createEl('h4', {text: heading});
@@ -70,6 +89,7 @@ export class DashboardPanel {
     };
     this.recentEl = listCard('Recent activity');
     this.changedEl = listCard('Newest session summaries');
+    showTab('overview');
     const tip = panel.createDiv({cls: 'sbbh-dash-tip', attr: {role: 'tooltip'}});
     tip.hidden = true;
     this.els = {panel, date, kpis, activity, groups, connected, tip};
@@ -111,6 +131,7 @@ export class DashboardPanel {
     this.els.panel.show();
     this.els.panel.scrollTop = 0;
     this.search.value = '';
+    this.showTab('overview');
     const reduced = this.els.panel.win.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.render(!reduced);
   }

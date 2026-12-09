@@ -365,3 +365,36 @@
   .sbbh-view .sbbh-dash .kpi { display: flex; flex-direction: column; }
   .sbbh-view .sbbh-dash .kpi .chip { position: static; order: -1; align-self: flex-start; margin-bottom: 8px; }
 }
+
+/* ---- Side panel: docked right, tabbed, like the reference ---- */
+.sbbh-view .sbbh-dash {
+  top: 14px; right: 14px; left: auto; bottom: 74px; transform: none;
+  width: min(400px, calc(100% - 28px)); max-height: none;
+  padding: 14px; border-radius: 16px;
+  background: rgba(20, 20, 22, .88);
+}
+.sbbh-view .sbbh-dash-top { gap: 8px; margin-bottom: 12px; }
+.sbbh-view .sbbh-dash-tabs {
+  display: flex; flex: 1; gap: 2px; padding: 3px; border-radius: 12px;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .07);
+}
+.sbbh-view .sbbh-dash-tab {
+  flex: 1; height: 28px; padding: 0 10px; border: 0; border-radius: 9px; box-shadow: none;
+  background: transparent; color: #a0a0a5; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.sbbh-view .sbbh-dash-tab:hover { color: #fff; }
+.sbbh-view .sbbh-dash-tab.is-active { background: rgba(255, 255, 255, .11); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.sbbh-view .sbbh-dash-date { display: inline-block; margin: 0 0 12px; }
+.sbbh-view .sbbh-dash-pane { display: none; }
+.sbbh-view .sbbh-dash-pane.is-active { display: block; }
+.sbbh-view .sbbh-dash .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
+.sbbh-view .sbbh-dash .dash-grid, .sbbh-view .sbbh-dash .sbbh-dash-lists { grid-template-columns: 1fr; gap: 10px; }
+.sbbh-view .sbbh-dash .kpi { padding: 12px; }
+.sbbh-view .sbbh-dash .kpi b { font-size: 22px; }
+.sbbh-view .sbbh-dash .chip, .sbbh-view .sbbh-dash .kpi .chip { border-radius: 999px; padding: 2px 9px; }
+.sbbh-view .sbbh-dash .chart svg { height: 150px; }
+.sbbh-view .sbbh-dash-results { position: static; margin-top: 10px; box-shadow: none; background: transparent; border: 0; padding: 0; }
+.sbbh-view .sbbh-dash-search { margin-bottom: 0; }
+.sbbh-view .sbbh-dash-row { border: 1px solid rgba(255, 255, 255, .06); margin-bottom: 8px; padding: 10px 12px; background: rgba(255, 255, 255, .03); border-radius: 12px; }
+.sbbh-view .sbbh-dash-picker, .sbbh-view .sbbh-picker { top: 56px; right: 14px; }
