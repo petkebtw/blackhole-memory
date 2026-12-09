@@ -82,6 +82,8 @@ The helpers are optional. `context-mode` keeps big tool output out of the chat a
 
 Run `bh-viewer`, open `http://127.0.0.1:37778` and use the **Chat** tab. In Obsidian the **Ask** tab of the brain panel does the same. A local Ollama model searches your notes, opens the one you ask for (the map flies to it and a Back button brings the chat back), lists and closes open items, writes notes into `Local agent notes/`, writes code, and can hand a job to another AI. `bh-local` is the terminal version. Forwarding a job to another AI is off by default; set `BH_LOCAL_DELEGATE=1` to let the chat do it.
 
+`bh-local` is the same model in your terminal, laid out like Claude Code: a boxed welcome, `●` tool lines with `⎿` results and diffs, a spinner, a slash-command menu (`/help`, `/clear`, `/model`, `/image`, `/status`), Ctrl+V image paste, and a Yes/No menu before every shell command (it defaults to No).
+
 Install it with `--local`, or add it later: `curl -fsSL https://raw.githubusercontent.com/petkebtw/blackhole-memory/main/install.sh | bash -s -- --no-plugin --local`.
 `delegate` accepts `local` as an agent too. Edits from it need `BH_ALLOW_WRITE=1`.
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import base64
 import json
 import os
 import re
@@ -37,6 +38,8 @@ OBSIDIAN = Path(os.environ.get('BH_OBSIDIAN_VAULT') or VAULT)  # the vault whose
 MAX_STEPS = 12
 MAX_TOOL_OUT = 6000
 OTHER_AGENTS = ('deepseek', 'agy', 'codex')
+VISION = os.environ.get('BH_VISION_MODEL', 'qwen2.5vl:7b')  # reads images for the text model
+RUN_SHELL = False  # set by the terminal chat, which confirms every command
 
 SYSTEM = (
     'You are the local assistant inside the user\'s second brain (blackhole memory). You run on their own PC. '
@@ -73,15 +76,19 @@ TOOLS = [
     tool_schema('note_write', 'Save a markdown note into the vault.',
                 {'title': S('short title'), 'body': S('markdown body'), 'tags': S('comma-separated tags, optional')}, ['title', 'body']),
     tool_schema('write_file', 'Create or overwrite a file inside the working dir.', {'path': S('relative path'), 'content': S('full file content')}, ['path', 'content']),
+    tool_schema('edit_file', 'Replace one exact piece of text in an existing file inside the working dir. The old text must occur exactly once.',
+                {'path': S('relative path'), 'old': S('exact text to replace'), 'new': S('replacement text')}, ['path', 'old', 'new']),
+    tool_schema('run_shell', 'Run a shell command in the working dir (the user confirms each one). Use for tests, git, listing files.', {'command': S('shell command')}, ['command']),
     tool_schema('delegate_to', 'Forward a bounded task to another AI agent. It returns only the final answer.',
                 {'agent': S('deepseek | agy | codex'), 'task': S('self-contained task text, no secrets')}, ['agent', 'task']),
 ]
 
 
 class Tools:
-    def __init__(self, cwd: str, write: bool, ui=None):
+    def __init__(self, cwd: str, write: bool, ui=None, confirm=None):
         self.cwd = Path(cwd).resolve()
         self.write = write
+        self.confirm = confirm  # callback(command) -> bool; only the terminal chat sets it
         self.ui = ui  # callback(dict) that drives the viewer; None in the CLI
 
     def _inside(self, path: str, roots: list[Path]) -> Path | None:
@@ -186,6 +193,29 @@ class Tools:
         p.write_text(content)
         return f'wrote {p} ({len(content)} chars)'
 
+    def t_edit_file(self, path: str, old: str, new: str) -> str:
+        if not self.write:
+            return 'refused: writes are off for this run'
+        p = self._inside(path, [self.cwd])
+        if not p or not p.is_file():
+            return f'no such file inside {self.cwd}: {path}'
+        text = p.read_text()
+        if text.count(old) != 1:
+            return f'old text occurs {text.count(old)} times, it must occur exactly once'
+        p.write_text(text.replace(old, new))
+        return f'edited {p}'
+
+    def t_run_shell(self, command: str) -> str:
+        if not (RUN_SHELL and self.confirm and self.write):
+            return 'refused: running commands is only available in the terminal chat with writes on'
+        if not self.confirm(command):
+            return 'the user declined to run this command'
+        try:
+            p = subprocess.run(command, shell=True, cwd=self.cwd, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return 'timed out after 120s'
+        return f'exit {p.returncode}\n' + (p.stdout + p.stderr)[-MAX_TOOL_OUT:]
+
     def t_delegate_to(self, agent: str, task: str) -> str:
         if not delegate_on():
             return 'refused: forwarding to other AIs is off. The user must set BH_LOCAL_DELEGATE=1 to allow it.'
@@ -196,6 +226,22 @@ class Tools:
         if agent in ('deepseek', 'agy') and os.environ.get('BH_DELEGATE_TRUST') != '1':
             return 'refused: deepseek/agy need BH_DELEGATE_TRUST=1'
         return self._run('delegate.py', ['--cwd', str(self.cwd), '--', agent, task], 330) or 'no output'
+
+
+def describe_image(path: str, question: str = '') -> str:
+    """Have the vision model describe an image, so the text model can talk about it."""
+    prompt = 'Describe this image in detail for someone who cannot see it. Transcribe all visible text exactly.'
+    if question:
+        prompt += f' The user asks: {question}'
+    body = json.dumps({'model': VISION, 'stream': False, 'keep_alive': '60s', 'options': {'num_ctx': 8192},
+                       'messages': [{'role': 'user', 'content': prompt, 'images': [base64.b64encode(Path(path).read_bytes()).decode()]}]}).encode()
+    req = urllib.request.Request(HOST + '/api/chat', body, {'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return json.load(r)['message']['content'].strip()
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode()[:200]
+        return f'(could not read the image: {msg}. Install the vision model with: ollama pull {VISION})'
 
 
 def up() -> bool:
@@ -220,7 +266,7 @@ def ensure_server() -> None:
 
 
 def chat_once(messages: list[dict], on_token=None) -> dict:
-    tools = [t for t in TOOLS if t['function']['name'] != 'delegate_to' or delegate_on()]
+    tools = [t for t in TOOLS if (t['function']['name'] != 'delegate_to' or delegate_on()) and (t['function']['name'] != 'run_shell' or RUN_SHELL)]
     body = json.dumps({'model': MODEL, 'messages': messages, 'tools': tools, 'stream': True, 'keep_alive': '15m',
                        'options': {'num_ctx': CTX, 'temperature': 0.4}}).encode()
     req = urllib.request.Request(HOST + '/api/chat', body, {'Content-Type': 'application/json'})
@@ -242,7 +288,7 @@ def chat_once(messages: list[dict], on_token=None) -> dict:
     return msg
 
 
-def turn(messages: list[dict], tools: Tools, on_token=None, on_tool=None) -> str:
+def turn(messages: list[dict], tools: Tools, on_token=None, on_tool=None, on_result=None) -> str:
     """Run the model until it stops calling tools. Returns the final text."""
     for _ in range(MAX_STEPS):
         msg = chat_once(messages, on_token)
@@ -256,7 +302,10 @@ def turn(messages: list[dict], tools: Tools, on_token=None, on_tool=None) -> str
                 args = json.loads(args or '{}')
             if on_tool:
                 on_tool(fn['name'], args)
-            messages.append({'role': 'tool', 'tool_name': fn['name'], 'content': tools.call(fn['name'], args)})
+            out = tools.call(fn['name'], args)
+            if on_result:
+                on_result(fn['name'], args, out)
+            messages.append({'role': 'tool', 'tool_name': fn['name'], 'content': out})
     return 'stopped: too many tool steps'
 
 
@@ -286,6 +335,13 @@ def main() -> None:
     if a.mode == 'ask':
         messages.append({'role': 'user', 'content': a.task})
         print(turn(messages, Tools(a.cwd, a.write)))
+        return
+    try:
+        import local_chat  # prompt_toolkit UI: paste, images, history
+    except ImportError:
+        local_chat = None
+    if local_chat:
+        local_chat.run(a.cwd, a.read_only)
         return
     tools = Tools(a.cwd, not a.read_only)
     print(f'local agent: {MODEL} | cwd {tools.cwd} | writes {"off" if a.read_only else "on"} | /exit to quit, /reset to clear', flush=True)

@@ -158,7 +158,8 @@ EOF
 #!/bin/sh
 # Terminal chat with the local Ollama model (notes, memory search, code, forwarding to other AIs)
 E=\$(ls -d "\$HOME"/.claude/plugins/cache/$MARKET/blackhole-memory/*/engine 2>/dev/null | tail -1)
-exec python3 "\${E:-$ENGINE}/local_agent.py" chat "\$@"
+PY="\$HOME/.local/share/blackhole-memory/venv/bin/python"; [ -x "\$PY" ] || PY=python3
+exec "\$PY" "\${E:-$ENGINE}/local_agent.py" chat "\$@"
 EOF
   chmod +x "$HOME/.local/bin/bh-viewer" "$HOME/.local/bin/bh-local"
   say "launchers: bh-viewer, bh-local (in ~/.local/bin)"
@@ -167,6 +168,11 @@ else
 fi
 
 if [ "$LOCAL" = 1 ]; then
+  # Terminal chat UI (paste, images, history). Own venv so the system Python stays untouched.
+  VENV="$HOME/.local/share/blackhole-memory/venv"
+  if [ ! -x "$VENV/bin/python" ]; then python3 -m venv "$VENV" >/dev/null 2>&1 || warn "could not create a venv for the chat UI (bh-local falls back to a plain prompt)"; fi
+  [ -x "$VENV/bin/pip" ] && "$VENV/bin/pip" install -q prompt_toolkit >/dev/null 2>&1 || warn "could not install prompt_toolkit, bh-local falls back to a plain prompt"
+  command -v wl-paste >/dev/null || command -v xclip >/dev/null || warn "no wl-paste or xclip found: Ctrl+V cannot paste clipboard images in bh-local (install wl-clipboard or xclip)"
   if ! command -v ollama >/dev/null && [ ! -x "$HOME/.local/bin/ollama" ]; then
     case "$(uname -s)-$(uname -m)" in
       Linux-x86_64) ASSET=ollama-linux-amd64.tar.zst ;;
@@ -186,6 +192,8 @@ if [ "$LOCAL" = 1 ]; then
     say "pulling $MODEL (large download)"
     "$OLL" pull "$MODEL" || warn "model pull failed, run: ollama pull $MODEL"
     [ "$MODEL" = "$MODEL_DEFAULT" ] || echo "   set BH_LOCAL_MODEL=$MODEL so the chat uses it"
+    say "pulling the vision model (qwen2.5vl:7b, about 6 GB) so you can paste images"
+    "$OLL" pull qwen2.5vl:7b || warn "vision pull failed, images will not work. Run: ollama pull qwen2.5vl:7b"
   fi
 fi
 
