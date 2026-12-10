@@ -489,6 +489,7 @@ def main() -> None:
     c = sub.add_parser('chat')
     c.add_argument('--cwd', default=os.getcwd())
     c.add_argument('--read-only', action='store_true')
+    c.add_argument('--auto', action='store_true', help='start with auto-approve on: safe shell commands run unasked, risky ones still ask (or BH_LOCAL_AUTO=1)')
     q = sub.add_parser('ask')
     q.add_argument('task')
     q.add_argument('--cwd', default=os.getcwd())
@@ -507,7 +508,7 @@ def main() -> None:
     except ImportError:
         local_chat = None
     if local_chat:
-        local_chat.run(a.cwd, a.read_only)
+        local_chat.run(a.cwd, a.read_only, a.auto)
         return
     tools = Tools(a.cwd, not a.read_only)
     print(f'local agent: {MODEL} | cwd {tools.cwd} | writes {"off" if a.read_only else "on"} | /exit to quit, /reset to clear', flush=True)
