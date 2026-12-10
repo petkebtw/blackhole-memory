@@ -293,7 +293,7 @@ class Tools:
             return 'unknown action. Use one of: ' + ', '.join(self.OBS_ACTIONS)
         if not self.ui_call:
             return 'no Obsidian attached'
-        if action in ('create', 'append') and not self.write:
+        if action in ('create', 'append', 'run') and not self.write:
             return 'refused: writes are off for this run'
         if action in ('open', 'search', 'run', 'create', 'append', 'links') and not str(target).strip():
             return f'{action} needs a target'
