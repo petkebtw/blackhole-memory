@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bh-sync: turns Claude Code sessions into notes in the memory vault.
 
-Each real session becomes one "Record: <title>" note, written by a Haiku summarizer, in a folder per
+Each real session becomes one "Record: <title>" note, written by a local model when the GPU is free, else Haiku, in a folder per
 project. Topic notes link sessions that share a topic, so the black hole map draws real connections.
 
 Commands (python3 bh_sync.py <command> ...):
@@ -9,7 +9,8 @@ Commands (python3 bh_sync.py <command> ...):
   backfill [--jobs N] [--limit N] [--dry-run]   summarize every real session not yet summarized
   triage [--dry-run]                            move flagged and trivially short sessions to the trash
   rebuild-index                                 rewrite project and topic notes from the state file
-  statusline-tap                                statusline wrapper: passes stdin through, watches usage limits
+  statusline-tap                                statusline wrapper: passes stdin through; at 85% (5h) / 92% (7d) saves all active sessions once per window
+  save-live [--reason T] PATH...                summarize these transcripts in turn (started detached by the tap)
   hook-stop / hook-session-end                  Claude Code hooks (read hook JSON on stdin)
   idle-watch ID PATH SECONDS                    summarize if the session stays idle (prompt cache about to expire)
   dedupe [--dry-run]                            trash resumed/forked copies, keep the fuller session
@@ -50,9 +51,11 @@ SCRIPT = Path(__file__).resolve()
 TOPICS_DIR = 'Topics'
 # Folders of transcripts that are not the user's own sessions (memory observers, scratch runs, plugin tooling).
 SKIP_DIR = re.compile(r'claude-mem-observer|^-tmp-|caveman-compress', re.I)
-# Usage thresholds (percent) that trigger a summary before the limit is hit.
-FIVE_HOUR_AT = float(os.environ.get('BH_FIVE_HOUR_AT', 90))
-SEVEN_DAY_AT = float(os.environ.get('BH_SEVEN_DAY_AT', 95))
+# Usage thresholds (percent): crossing one saves every active session once per limit window, before the limit hits.
+FIVE_HOUR_AT = float(os.environ.get('BH_FIVE_HOUR_AT', 85))
+SEVEN_DAY_AT = float(os.environ.get('BH_SEVEN_DAY_AT', 92))
+# A session counts as active for the limit save when its statusline last ticked within this many seconds.
+LIVE_MAX_AGE = int(os.environ.get('BH_LIVE_MAX_AGE', 12 * 3600))
 # Main-conversation prompt cache lives 1 hour on subscription plans; summarize a little before it expires.
 IDLE_SECONDS = int(os.environ.get('BH_IDLE_SECONDS', 55 * 60))
 # A session this small is a quick question, not work worth a note.
@@ -390,6 +393,43 @@ def call_haiku_once(prompt: str) -> dict:
     return data
 
 
+def call_local(prompt: str) -> dict:
+    """Summarize with the local Ollama model (JSON mode). Raises on any problem so the caller can fall back."""
+    import urllib.request
+    sys.path.insert(0, str(SCRIPT.parent))
+    import route
+    body = json.dumps({'model': route.local_model(), 'messages': [{'role': 'user', 'content': prompt}], 'stream': False,
+                       'format': 'json', 'think': False, 'keep_alive': '5m',
+                       'options': {'num_ctx': 32768, 'temperature': 0.2}}).encode()
+    req = urllib.request.Request(route.HOST + '/api/chat', body, {'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        data = parse_reply(json.load(r).get('message', {}).get('content', ''))
+    if not str(data.get('summary', '')).strip():
+        raise ValueError('local reply has no summary')
+    data['_cost'] = 'local'
+    return data
+
+
+def call_summarizer(prompt: str) -> dict:
+    """Cheapest first: local model when route.py says the GPU has room and Ollama is up, else haiku.
+    BH_SUMMARIZER=haiku turns local off. BH_SUMMARIZER_CMD (tests) = shell command, prompt on stdin, JSON reply on stdout."""
+    mock = os.environ.get('BH_SUMMARIZER_CMD')
+    if mock:
+        proc = subprocess.run(mock, shell=True, input=prompt, capture_output=True, text=True, timeout=60)
+        data = parse_reply(proc.stdout)
+        data['_cost'] = 'mock'
+        return data
+    if os.environ.get('BH_SUMMARIZER', '') != 'haiku':
+        try:
+            sys.path.insert(0, str(SCRIPT.parent))
+            import route
+            if route.decide()['local_ok'] and route.local_up():
+                return call_local(prompt)
+        except Exception as error:
+            log(f'local summarizer failed, using haiku: {error!r}'[:300])
+    return call_haiku(prompt)
+
+
 def as_list(value) -> list[str]:
     if isinstance(value, str):
         value = [value]
@@ -519,7 +559,7 @@ def summarize_path(path: Path, reason: str = 'manual', force: bool = False, allo
         when = f'{iso_day(info["start"])} to {iso_day(info["end"])}'
         prompt = PROMPT.format(cwd=info['cwd'], project=project, when=when, title=info['title'] or '(none)',
                                known=', '.join(known_topics()) or '(none yet)', body=condense(info))
-        data = call_haiku(prompt)
+        data = call_summarizer(prompt)
         note = write_note(info, data, reason)
         update_session_state(sid, {
             'sig': sig, 'note': str(note), 'project': project, 'title': note.stem.removeprefix('Record - '),
@@ -1024,6 +1064,52 @@ def live_file(session: str) -> Path:
     return LIVE_DIR / f'{session}.json'
 
 
+def live_candidates() -> list[str]:
+    """Transcripts of sessions whose statusline ticked recently and that changed since their last summary."""
+    sessions = load_state()['sessions']
+    out, now = [], time.time()
+    for f in LIVE_DIR.glob('*.json'):
+        try:
+            seen = json.loads(f.read_text())
+            path = Path(seen['transcript'])
+            if now - seen.get('at', 0) > LIVE_MAX_AGE or not path.exists():
+                continue
+            known = sessions.get(f.stem, {})
+            if known.get('sig') == signature(path) and known.get('note'):
+                continue
+            out.append(str(path))
+        except (OSError, ValueError, KeyError):
+            continue
+    return out
+
+
+def claim_limit_windows(limits: dict) -> list[tuple[str, float]]:
+    """Windows at or over their threshold that nobody has saved for yet (keyed by reset time). Marks them claimed."""
+    hot = []
+    for window, threshold in (('five_hour', FIVE_HOUR_AT), ('seven_day', SEVEN_DAY_AT)):
+        w = limits.get(window) or {}
+        used = w.get('used_percentage')
+        if used is not None and used >= threshold:
+            hot.append((f'{window}:{w.get("resets_at")}', window, used))
+    if not hot:
+        return []
+    claimed = []
+    with state_lock():
+        path = STATE_DIR / 'limit-saves.json'
+        try:
+            done = json.loads(path.read_text())
+        except (OSError, ValueError):
+            done = {}
+        now = time.time()
+        done = {k: t for k, t in done.items() if now - t < 8 * 86400}
+        for key, window, used in hot:
+            if key not in done:
+                done[key] = now
+                claimed.append((window, used))
+        path.write_text(json.dumps(done))
+    return claimed
+
+
 def statusline_tap() -> None:
     raw = sys.stdin.read()
     sys.stdout.write(raw)
@@ -1042,23 +1128,32 @@ def statusline_tap() -> None:
             seen = json.loads(live.read_text())
         except (OSError, ValueError):
             seen = {}
+        seen.pop('fired', None)
         seen.update({'transcript': transcript, 'at': time.time(), 'rate_limits': limits})
-        fired = seen.setdefault('fired', {})
-        for window, threshold in (('five_hour', FIVE_HOUR_AT), ('seven_day', SEVEN_DAY_AT)):
-            w = limits.get(window) or {}
-            used, resets = w.get('used_percentage'), w.get('resets_at')
-            if used is None or used < threshold:
-                continue
-            key = f'{window}:{resets}'
-            if fired.get(key):
-                continue
-            fired[key] = time.time()
-            log(f'{window} at {used:.0f}% for {session[:8]}: summarizing before the limit')
-            detach(['summarize', '--transcript', transcript, '--reason', f'{window.replace("_", "-")} limit {used:.0f}%'])
         live.write_text(json.dumps(seen))
         (STATE_DIR / 'usage.json').write_text(json.dumps({'at': time.time(), 'session': session, 'rate_limits': limits}))
+        claimed = claim_limit_windows(limits)
+        if claimed:
+            window, used = max(claimed, key=lambda c: c[1])
+            todo = live_candidates()
+            log(f'usage {used:.0f}% -> saving {len(todo)} sessions ({window})')
+            if todo:
+                detach(['save-live', '--reason', f'{window.replace("_", "-")} limit {used:.0f}%', *todo])
     except Exception as error:  # the statusline must never break
         log(f'statusline-tap error: {error!r}')
+
+
+def cmd_save_live(args) -> None:
+    """Summarize the given transcripts one after another. summarize_path skips any session that has not changed."""
+    done = 0
+    for item in args.transcripts:
+        try:
+            print(summarize_path(Path(item), reason=args.reason))
+            done += 1
+        except Exception as error:
+            log(f'save-live failed {Path(item).stem[:8]}: {error}')
+    if done:
+        rebuild_index()
 
 
 def read_hook() -> dict:
@@ -1220,6 +1315,9 @@ def main() -> None:
     dd = sub.add_parser('dedupe')
     dd.add_argument('--dry-run', action='store_true')
     sub.add_parser('statusline-tap')
+    sl = sub.add_parser('save-live')
+    sl.add_argument('--reason', default='limit save')
+    sl.add_argument('transcripts', nargs='*')
     sub.add_parser('hook-stop')
     sub.add_parser('hook-session-end')
     w = sub.add_parser('idle-watch')
@@ -1272,6 +1370,8 @@ def main() -> None:
         rebuild_index()
     elif args.command == 'statusline-tap':
         statusline_tap()
+    elif args.command == 'save-live':
+        cmd_save_live(args)
     elif args.command == 'hook-stop':
         hook_stop()
     elif args.command == 'hook-session-end':

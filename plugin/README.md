@@ -13,3 +13,12 @@ Install and full documentation: see the [repository README](../README.md).
   - `{marks:["b 10 10 20 5 label","a 5 5 40 40","p 30 30","t 50 50 hi","find:Save #ff0000"], view:true}` adds marks while capturing. `view` returns a gridded thumbnail.
   - `{act:"mark", img:"Screenshots/x.jpg", marks:[...]}` adds marks to an existing image. `find:` boxes OCR matches and needs tesseract.
   - `{act:"list", img}` and `{act:"clear", img, id?}` manage the marks, stored in `<image>.annotations.json`.
+
+## Save before the limit, and game-aware delegation
+
+- **Limit save.** The statusline tap watches usage. At 85% (five-hour) or 92% (seven-day) it summarizes every session that ticked in the last 12 h and changed since its last summary, once per limit window (keyed by the reset time in `<state>/limit-saves.json`), in a detached process. Log line: `usage 91% -> saving N sessions`. Env: `BH_FIVE_HOUR_AT`, `BH_SEVEN_DAY_AT`, `BH_LIVE_MAX_AGE` (seconds). Test: `python3 engine/tests/test_limit_save.py`.
+- **Summarizer.** bh-sync uses the local Ollama model when the router says the GPU has room and Ollama is up, otherwise Haiku (also the fallback if the local call fails). `BH_SUMMARIZER=haiku` turns local off.
+- **`bh route`** prints one line, e.g. `gaming=yes vram=11.2/16.0GB local=no order=deepseek,agy,codex` (`--json` for the dict, `--selftest` for the mocked tests). Result is cached 10 s in `<state>/route.json`.
+- **`delegate` agent `auto`** (the MCP default) follows that order and falls back down the list. The answer starts with a tag such as `[local]` or `[deepseek, gaming]`. When nothing can run it returns `[claude, do it yourself]` and the calling Claude does the task. deepseek and agy still need `BH_DELEGATE_TRUST=1`, writes still need `BH_ALLOW_WRITE=1`.
+- Gaming means a game-like process (Steam `reaper`/`gamescope`/proton, wine `.exe`, lutris, heroic, retroarch, Minecraft java) or a non-model graphics process over 2 GB of VRAM. Local is allowed when not gaming, or when VRAM used is under 35%.
+- `~/.config/blackhole-memory/rules.json` keys: `game_procs` (extra regexes for the process check), `codex_exhausted` (`true`, or a `"YYYY-MM-DD"` date until which codex is skipped; `BH_CODEX_EXHAUSTED=1` also works). Testing: `BH_ROUTE_FORCE=local|cloud`, `BH_ROUTE_CACHE_S=0`.
