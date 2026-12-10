@@ -24,6 +24,8 @@ import recall
 import store
 
 CHATS: dict[str, list] = {}
+MAPSTATE: dict = {}
+UI_WAIT: dict = {}  # request id -> [Event, result]; the Obsidian panel answers through /api/uiresult
 CHAT_LOCK = threading.Lock()
 CHAT_CWD = Path(os.environ.get('BH_CHAT_CWD') or recall.bs.VAULT.parent / 'workspace')
 
@@ -353,13 +355,24 @@ class Handler(BaseHTTPRequestHandler):
         def emit(t: str, v: str = '') -> None:
             self.wfile.write((json.dumps({'t': t, 'v': v}) + '\n').encode())
             self.wfile.flush()
+
+        def ui_call(ev: dict, timeout: float = 12) -> str | None:
+            # Ask the Obsidian panel to do something and wait for what it says back.
+            import uuid
+            rid = uuid.uuid4().hex[:10]
+            slot = [threading.Event(), None]
+            UI_WAIT[rid] = slot
+            emit('ui', json.dumps({**ev, 'id': rid}))
+            slot[0].wait(float(ev.get('wait') or timeout))
+            UI_WAIT.pop(rid, None)
+            return slot[1]
         try:
             with CHAT_LOCK:  # one model, one conversation at a time
                 emit('status', 'loading model' if not la.up() else '')
                 la.ensure_server()
                 if len(CHATS) > 20 and sid not in CHATS:
                     CHATS.pop(next(iter(CHATS)))
-                msgs = CHATS.setdefault(sid, [{'role': 'system', 'content': la.SYSTEM}])
+                msgs = CHATS.setdefault(sid, [{'role': 'system', 'content': la.system_prompt()}])
                 if len(msgs) > 40:
                     keep = msgs[-36:]
                     while keep and keep[0]['role'] != 'user':
@@ -367,8 +380,9 @@ class Handler(BaseHTTPRequestHandler):
                     msgs[:] = msgs[:1] + keep
                 msgs.append({'role': 'user', 'content': text})
                 CHAT_CWD.mkdir(parents=True, exist_ok=True)
-                la.turn(msgs, la.Tools(str(CHAT_CWD), os.environ.get('BH_CHAT_READONLY') != '1', ui=lambda ev: emit('ui', json.dumps(ev))), lambda t: emit('tok', t),
-                        lambda n, a: emit('tool', f"{n} {json.dumps(a, ensure_ascii=False)[:100]}"))
+                la.turn(msgs, la.Tools(str(CHAT_CWD), os.environ.get('BH_CHAT_READONLY') != '1', ui=lambda ev: emit('ui', json.dumps(ev)), mapstate=lambda: MAPSTATE, ui_call=ui_call), lambda t: emit('tok', t),
+                        lambda n, a: emit('tool', f"{n} {json.dumps(a, ensure_ascii=False)[:100]}"),
+                        lambda n, a, out: emit('done', json.dumps({'n': n, 'ok': not str(out).startswith(('no ', 'unknown', 'refused', 'bad arguments', 'timed out')) and ' failed:' not in str(out)[:80]})))
             emit('end')
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -383,6 +397,24 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == '/api/chat':
             return self.chat()
+        if path == '/api/mapstate':  # the Obsidian panel reports what the map shows, for the chat's map_state tool
+            try:
+                st = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 6000)))
+                MAPSTATE.clear()
+                MAPSTATE.update({k: st[k] for k in ('groups', 'group', 'selected', 'home', 'pages', 'motion') if k in st})
+            except (ValueError, TypeError):
+                return self.json({'ok': False}, 400)
+            return self.json({'ok': True})
+        if path == '/api/uiresult':
+            try:
+                body = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 20000)))
+                slot = UI_WAIT.get(str(body['id'])[:20])
+                if slot:
+                    slot[1] = str(body.get('result', ''))[:4000]
+                    slot[0].set()
+            except (ValueError, KeyError, TypeError):
+                return self.json({'ok': False}, 400)
+            return self.json({'ok': True})
         if path == '/api/chat/reset':
             try:
                 CHATS.pop(str(json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 500)))['sid'])[:40], None)
