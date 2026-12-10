@@ -47,18 +47,20 @@ TOOLS = {
  "item_drop": ("Drop open item.", S(id=s("item id", True)), lambda a: run("recall.py", ["drop", a["id"]])),
  "item_reopen": ("Reopen open item.", S(id=s("item id", True)), lambda a: run("recall.py", ["reopen", a["id"]])),
  "sync": ("Sync vault: ingest new sessions, auto-close open items.", S(), lambda a: run("recall.py", ["sync"], 300)),
- "delegate": ("Offload bounded mechanical work to another agent CLI; returns only its final answer. "
-              "local=Ollama model on this PC with notes/code/memory tools (it never forwards to other AIs when called this way); deepseek=free search/summaries/boilerplate; agy=research/long reading; codex=review. Never put secrets in task. "
-              "deepseek and agy are refused unless BH_DELEGATE_TRUST=1 (they cannot be forced read-only); codex runs in a read-only sandbox. "
-              "write=true is refused unless BH_ALLOW_WRITE=1 is set in the server environment.",
-    S(agent=s("local|deepseek|agy|codex", True), task=s("bounded task", True), cwd=s("working dir, must be inside the project"),
+ "delegate": ("Offload bounded mechanical work to another agent CLI; returns only its final answer, tagged [agent]. "
+              "Default auto: local model when the GPU is free, cloud while a game runs; if none can, it says to do the task yourself. "
+              "Or pick local|deepseek|agy|codex. Never put secrets in task. "
+              "deepseek and agy need BH_DELEGATE_TRUST=1 (cannot be forced read-only); codex is read-only sandboxed. "
+              "write=true needs BH_ALLOW_WRITE=1 in the server env.",
+    S(agent=s("auto (default)|local|deepseek|agy|codex"), task=s("bounded task", True), cwd=s("working dir, must be inside the project"),
       write=b("allow edits (default read-only)")),
     lambda a: delegate(a)),
 }
 
-AGENTS = {"deepseek", "agy", "codex", "local"}
+AGENTS = {"auto", "deepseek", "agy", "codex", "local"}
 
 def delegate(a):
+    a["agent"] = a.get("agent") or "auto"
     if a["agent"] not in AGENTS:
         return f"agent must be one of {sorted(AGENTS)}"
     root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
