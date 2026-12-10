@@ -17,6 +17,34 @@ else:
 if not target or "/.local/state/bh-sync/" in target:
     sys.exit(0)
 state = os.environ.get("BH_STATE", os.path.expanduser("~/.local/state/bh-sync"))
+def log_activity():
+    """Read/Edit/Write inside the vault: one line for the Obsidian agent-activity watcher. Never raises."""
+    try:
+        if tool not in ("Read", "Edit", "Write") or not target:
+            return
+        vault = os.path.realpath(os.environ.get("BH_VAULT") or os.environ.get("SB_VAULT") or os.path.expanduser("~/.local/share/blackhole-memory/vault"))
+        full = os.path.realpath(target)
+        if not full.startswith(vault + os.sep):
+            return
+        rel = os.path.relpath(full, vault)
+        if rel.startswith(".obsidian"):
+            return
+        log = os.environ.get("BH_ACTIVITY_LOG") or os.environ.get("SB_ACTIVITY_LOG") or os.path.expanduser("~/.local/state/bh-sync/agent-activity.jsonl")
+        os.makedirs(os.path.dirname(log), mode=0o700, exist_ok=True)
+        line = json.dumps({"ts": int(time.time() * 1000), "agent": d.get("session_id") or f"pid{os.getppid()}", "tool": tool,
+                           "summary": f"{tool} {rel}"[:80], "paths": [rel]}, ensure_ascii=False)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        if os.path.getsize(log) > 200_000:
+            with open(log, encoding="utf-8") as f:
+                lines = f.readlines()
+            if len(lines) > 2000:
+                with open(log + ".tmp", "w", encoding="utf-8") as f:
+                    f.writelines(lines[-500:])
+                os.replace(log + ".tmp", log)
+    except Exception:
+        pass
+log_activity()
 os.makedirs(state, mode=0o700, exist_ok=True)
 try:
     db = sqlite3.connect(os.path.join(state, "events.db"), timeout=2)
