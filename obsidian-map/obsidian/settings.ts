@@ -18,6 +18,8 @@ export interface BlackHoleSettings {
   disabledFeatures: string[];
   // colour theme id (src/features/themes.js)
   theme: string;
+  // notices and a status bar item when agents use the second brain
+  showAgentNotifications: boolean;
 }
 
 export const DEFAULT_SETTINGS: BlackHoleSettings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: BlackHoleSettings = {
   lastVisit: 0,
   disabledFeatures: [],
   theme: 'default',
+  showAgentNotifications: true,
 };
 
 const MODE_NAMES: Record<ClusterMode, string> = {
@@ -108,6 +111,15 @@ export class BlackHoleSettingTab extends PluginSettingTab {
       .addToggle(toggle => toggle.setValue(settings.showUnlinked).onChange(async value => {
         settings.showUnlinked = value;
         await this.plugin.saveSettings();
+      }));
+
+    new Setting(containerEl)
+      .setName('Show agent notifications')
+      .setDesc('Show a notice and a status bar item when an AI agent uses your second brain. Desktop only.')
+      .addToggle(toggle => toggle.setValue(settings.showAgentNotifications).onChange(async value => {
+        settings.showAgentNotifications = value;
+        await this.plugin.saveData(settings);
+        this.plugin.agentActivity.applySettings();
       }));
 
     new Setting(containerEl)

@@ -1,9 +1,14 @@
-import { Plugin } from 'obsidian';
+import { Notice, Plugin, TFile } from 'obsidian';
+import { AgentActivity } from './agent-activity';
+import { readSidecar, selfWrites, SIDECAR } from './annotations';
 import { BlackHoleSettingTab, DEFAULT_SETTINGS, type BlackHoleSettings } from './settings';
 import { BlackHoleView, VIEW_TYPE } from './view';
 
 export default class BlackHolePlugin extends Plugin {
   settings: BlackHoleSettings = {...DEFAULT_SETTINGS};
+  readonly agentActivity = new AgentActivity(this);
+  // annotation ids already announced, per sidecar path
+  private readonly announced = new Map<string, Set<string>>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -11,6 +16,22 @@ export default class BlackHolePlugin extends Plugin {
     this.addRibbonIcon('orbit', 'Open black hole map', () => this.openMap());
     this.addCommand({id: 'open-map', name: 'Open black hole map', callback: () => this.openMap()});
     this.addSettingTab(new BlackHoleSettingTab(this.app, this));
+    this.agentActivity.start();
+    const onSidecar = (file: unknown) => { if (file instanceof TFile && file.path.endsWith(SIDECAR)) void this.annotationsChanged(file.path); };
+    this.registerEvent(this.app.vault.on('modify', onSidecar));
+    this.registerEvent(this.app.vault.on('create', onSidecar));
+  }
+
+  // A sidecar of agent annotations changed: tell the user once per new annotation, and refresh open maps.
+  private async annotationsChanged(path: string): Promise<void> {
+    const image = path.slice(0, -SIDECAR.length);
+    const items = await readSidecar(this.app, image);
+    const known = this.announced.get(path);
+    const fresh = items.filter(item => !known?.has(item.id));
+    this.announced.set(path, new Set(items.map(item => item.id)));
+    this.forEachView(view => view.onSidecar(path));
+    const mine = Date.now() - (selfWrites.get(path) ?? 0) < 3000;
+    if (fresh.length && !mine) new Notice(`Agent annotated ${image.split('/').pop() ?? image}`);
   }
 
   async openMap(): Promise<void> {

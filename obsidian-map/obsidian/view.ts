@@ -77,7 +77,8 @@ export class BlackHoleView extends ItemView {
     });
     // "/" focuses page search while the map is the active view.
     this.scope?.register([], '/', () => { this.openPages(null); this.pages?.focusSearch(); return false; });
-    this.dashboard = new DashboardPanel(this.host, {
+    this.dashboard = new DashboardPanel(this.host, this.app, {
+      onTag: tag => { this.openPages(null); this.pages?.searchTag(tag); },
       onGroup: name => { this.closeDashboard(); this.map?.focusRegion(name); },
       onNote: index => {
         this.closeDashboard();
@@ -121,6 +122,10 @@ export class BlackHoleView extends ItemView {
 
   resetCamera(): void {
     this.map?.resetCamera();
+  }
+
+  onSidecar(path: string): void {
+    this.pages?.onSidecar(path);
   }
 
   // Top-left controls: Home is always there; Back appears while a group is open.
@@ -182,9 +187,90 @@ export class BlackHoleView extends ItemView {
   }
 
   // A note picked in the Pages panel or the dashboard: fly to its star and show it.
-  private showPage(index: number): void {
+  // open = false (the chat's "take me there"): fly and highlight the star only, leave the note closed.
+  private showPage(index: number, open = true): void {
     this.map?.select(index);
-    this.openPages(index);
+    if (open) this.openPages(index);
+  }
+
+  // What the chat assistant can read: where the map is and what is on screen.
+  state(): {groups: string[]; group: string | null; selected: string | null; home: boolean; pages: boolean; motion: boolean} {
+    const nodes = this.graph?.nodes ?? [];
+    const sel = this.map?.selected;
+    return {
+      groups: Object.keys(this.graph?.regions ?? {}),
+      group: this.map?.region ?? null,
+      selected: typeof sel === 'number' ? (nodes[sel]?.path ?? null) : null,
+      home: !!this.dashboard?.isOpen,
+      pages: !!this.pages?.isOpen,
+      motion: !!this.map?.motion,
+    };
+  }
+
+  // Everything the dock, toolbar and panels can do, for the chat assistant. Returns a short result for the model.
+  control(action: string, target = ''): string {
+    const map = this.map;
+    const graph = this.graph;
+    if (!map || !graph) return 'the map is not ready';
+    const find = (list: string[], q: string): string | null => {
+      const s = q.trim().toLowerCase();
+      if (!s) return null;
+      return list.find(x => x.toLowerCase() === s) ?? list.find(x => x.toLowerCase().includes(s)) ?? null;
+    };
+    const noteIndex = (q: string): number => {
+      const s = q.trim().toLowerCase();
+      let i = graph.nodes.findIndex(n => n.path === q);
+      if (i < 0) i = graph.nodes.findIndex(n => n.path.toLowerCase() === s || n.title.toLowerCase() === s);
+      if (i < 0) i = graph.nodes.findIndex(n => n.path.toLowerCase().includes(s) || n.title.toLowerCase().includes(s));
+      return i;
+    };
+    switch (action) {
+      case 'home': if (!this.dashboard?.isOpen) this.toggleDashboard(); return 'showing Home';
+      case 'filter': {
+        // Keep only the stars whose title, path or group contain every word of the query (plural 's' ignored).
+        const skip = new Set(['stars', 'star', 'only', 'show', 'the', 'of', 'me', 'notes', 'note', 'and', 'all', 'with', 'about', 'for', 'to']);
+        const words = target.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1 && !skip.has(w)).map(w => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w));
+        if (!words.length) return 'filter needs words to match';
+        const hits: number[] = [];
+        graph.nodes.forEach((n, i) => {
+          const hay = `${n.title} ${n.path} ${n.region}`.toLowerCase();
+          if (words.every(w => hay.includes(w))) hits.push(i);
+        });
+        if (!hits.length) return 'no notes match "' + target + '", nothing was filtered. Try fewer words.';
+        this.closeDashboard(); this.closePages(); map.focusRegion(null); map.flyHome(); map.setFilter(hits);
+        return `showing only ${hits.length} of ${graph.nodes.length} stars matching "${target}": ` + hits.slice(0, 5).map(i => graph.nodes[i]?.title).join('; ');
+      }
+      case 'clear_filter': map.setFilter(null); return 'showing all stars again';
+      case 'overview': case 'back': this.closeDashboard(); this.closePages(); map.setFilter(null); map.focusRegion(null); map.flyHome(); return 'showing all groups';
+      case 'group': {
+        const name = find(Object.keys(graph.regions), target);
+        if (!name) return 'no such group; groups are: ' + Object.keys(graph.regions).join(', ');
+        this.closeDashboard(); map.focusRegion(name); return 'flew to group ' + name;
+      }
+      case 'goto': case 'select': case 'open': {
+        const i = noteIndex(target);
+        if (i < 0) return 'no such note: ' + target;
+        this.closeDashboard();
+        this.showPage(i, action === 'open');
+        return (action === 'open' ? 'opened ' : 'flew to and highlighted ') + (graph.nodes[i]?.title ?? target);
+      }
+      case 'editor': {
+        const i = noteIndex(target);
+        const path = graph.nodes[i]?.path;
+        if (!path) return 'no such note: ' + target;
+        void this.app.workspace.openLinkText(path.replace(/\.md$/, ''), '', true);
+        return 'opened in the Obsidian editor in a new tab';
+      }
+      case 'pages': if (!this.pages?.isOpen) this.openPages(map.selected ?? null); return 'pages panel open';
+      case 'search': this.openPages(null); this.pages?.setSearch(target); return 'searching pages for ' + target;
+      case 'close': this.closeDashboard(); this.closePages(); map.select(null); return 'panels closed';
+      case 'zoom_in': map.zoomBy(1.5); return 'zoomed in';
+      case 'zoom_out': map.zoomBy(1 / 1.5); return 'zoomed out';
+      case 'reset': map.setFilter(null); map.focusRegion(null); map.resetCamera(); return 'camera reset';
+      case 'motion': map.setMotion(!/^(off|false|stop|0)$/i.test(target.trim()) && (target.trim() ? true : !map.motion)); return map.motion ? 'motion on' : 'motion off';
+      case 'fullscreen': this.toggleFullscreen(); return 'toggled fullscreen';
+      default: return 'unknown action: ' + action;
+    }
   }
 
   private toggleFullscreen(): void {

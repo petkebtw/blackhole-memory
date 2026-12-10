@@ -38,6 +38,8 @@ export interface BlackHole {
   focusRegion(name: string | null): void;
   zoomBy(factor: number): void;
   flyHome(): void;
+  setFilter(indices: number[] | null): void;
+  readonly filtered: number;
   setOverlayOpen(open: boolean): void;
   setMotion(enabled: boolean): void;
   hubButton(name: string): HTMLButtonElement | undefined;

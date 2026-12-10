@@ -66,6 +66,7 @@ export function createBlackHole(container, graph, options = {}) {
   let cameraMove = null;
   const cameraDuration = 1200;
   let selected = null;
+  let filter = null; // Set of node indices to show; everything else fades out. null = show all.
   let hovered = null;
   let hoveredIdea = null;
   let projected = [];
@@ -448,12 +449,12 @@ export function createBlackHole(container, graph, options = {}) {
     if (fx) for (const h of hooks.under) guard(h, frame);
 
     const adjacent = new Set(neighbors[selected] || []);
-    const focusOf = i => selected === null ? 1 : i === selected ? 1 : adjacent.has(i) ? .7 : .32;
+    const focusOf = i => filter && !filter.has(i) ? .02 : selected === null ? 1 : i === selected ? 1 : adjacent.has(i) ? .7 : .32;
     if (fx) {
       // Spokes from each page to its ideas: the thin star shapes. They fade toward the idea end.
       for (const p of ideaPoints) {
         const opacity = visibility.get(nodes[p.i].region);
-        if (!opacity) continue;
+        if (!opacity || (filter && !filter.has(p.i))) continue;
         const from = points[p.i];
         if (p.i === selected || p.i === hovered) fx.line(from.x, from.y, p.x, p.y, .9, 1, 1, 1, opacity * .6, opacity * .35, MASKED);
         else {
@@ -464,7 +465,7 @@ export function createBlackHole(container, graph, options = {}) {
       // Links between pages.
       for (const [a, b] of edges) {
         const opacity = Math.min(visibility.get(nodes[a].region), visibility.get(nodes[b].region));
-        if (opacity === 0) continue;
+        if (opacity === 0 || (filter && !(filter.has(a) && filter.has(b)))) continue;
         const active = a === selected || b === selected;
         let alpha = opacity * (active ? .62 : selected === null ? .085 : .035) * (active ? 1 : .74);
         let lw = 1, lr = 1, lg = 1, lb = 1;
@@ -484,8 +485,8 @@ export function createBlackHole(container, graph, options = {}) {
       drawMotion(fx, camera, points, ideaPoints, visibility);
     }
 
-    projected = points.filter(p => !region || nodes[p.i].region === region).sort((a,b) => a.depth-b.depth);
-    projectedIdeas = ideaPoints.filter(p => !region || nodes[p.i].region === region);
+    projected = points.filter(p => (!region || nodes[p.i].region === region) && (!filter || filter.has(p.i))).sort((a,b) => a.depth-b.depth);
+    projectedIdeas = ideaPoints.filter(p => (!region || nodes[p.i].region === region) && (!filter || filter.has(p.i)));
     const reveal = cameraMove ? smoothRange(cameraMove.fraction, 0.57, 0.97) : 1;
     const sizeBoost = Math.sqrt(Math.sqrt(view.zoom));
     if (fx && reveal > 0) {
@@ -494,6 +495,7 @@ export function createBlackHole(container, graph, options = {}) {
         if (p.n === hoveredIdea) continue;
         let r = Math.max(.55, .95 * Math.sqrt(p.perspective) * sizeBoost);
         const twinkle = .5 + .5 * Math.sin(glowTime * (.55 + (p.n % 7) * .1) + p.n);
+        if (filter && !filter.has(p.i)) continue;
         let a = reveal * (focusOf(p.i) > .5 ? .5 + .3 * twinkle : .2 + .14 * twinkle) * depthLight(p.perspective);
         let ir = 1, ig = 1, ib = 1;
         if (hooks.idea.length) {
@@ -1171,6 +1173,15 @@ export function createBlackHole(container, graph, options = {}) {
     zoomBy: zoom,
     flyHome,
     setOverlayOpen(open) { overlayOpen = open; draw(); },
+    // Show only these notes (array of node indices); null or an empty array shows everything again.
+    setFilter(indices) {
+      filter = indices && indices.length ? new Set(indices) : null;
+      if (filter && hovered !== null && !filter.has(hovered)) hovered = null;
+      hoveredIdea = null;
+      if (filter && selected !== null && !filter.has(selected)) select(null);
+      draw();
+    },
+    get filtered() { return filter ? filter.size : 0; },
     setMotion(enabled) { glowEnabled = enabled; lastTick = null; },
     hubButton: name => hubs.find(hub => hub.cluster.name === name)?.button,
     get region() { return region; },

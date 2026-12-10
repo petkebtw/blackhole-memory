@@ -1,5 +1,7 @@
-import { App, Component, MarkdownRenderer, setIcon, TFile } from 'obsidian';
+import { App, Component, MarkdownRenderer, Notice, setIcon, TFile } from 'obsidian';
 import type { MapGraph, MapNode } from '../src/blackhole.js';
+import { tagsDetailed, tagsFor } from './note-tags';
+import { readSidecar, removeItem, ShotOverlay, SIDECAR } from './annotations';
 
 type Listen = (el: HTMLElement, type: string, callback: (event: Event) => void) => void;
 
@@ -164,6 +166,52 @@ export class Dock {
   }
 }
 
+const IMAGE_EXT = /^(png|jpe?g|webp|gif)$/i;
+
+// Newest images in the vault, for the dashboard card.
+export function latestImages(app: App, count: number): TFile[] {
+  return app.vault.getFiles().filter(f => IMAGE_EXT.test(f.extension))
+    .sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, count);
+}
+
+// Full-size image over the map with its agent annotations; click anywhere to close.
+export function showLightbox(app: App, host: HTMLElement, src: string, alt: string, image: string | null): void {
+  const box = host.createDiv({cls: 'sbbh-lightbox'});
+  const wrap = box.createDiv();
+  const big = wrap.createEl('img', {attr: {src, alt}});
+  let shot: ShotOverlay | null = null;
+  if (image) {
+    const current = new ShotOverlay(wrap, big, image);
+    shot = current;
+    const list = box.createDiv({cls: 'sbbh-ann-list'});
+    list.addEventListener('click', event => event.stopPropagation());
+    current.attachList(list, id => { void removeItem(app, image, id).then(items => current.setItems(items), () => undefined); });
+    void readSidecar(app, image).then(items => current.setItems(items));
+  }
+  box.addEventListener('click', () => { shot?.destroy(); box.remove(); });
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+// Save an image under Screenshots/ and embed it under "## Screenshots" at the end of the note.
+export async function addScreenshot(app: App, note: TFile, data: ArrayBuffer, ext: string): Promise<void> {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  if (!app.vault.getFolderByPath('Screenshots')) await app.vault.createFolder('Screenshots');
+  const name = `${note.basename}-${stamp}.${ext}`;
+  await app.vault.createBinary(`Screenshots/${name}`, data);
+  const embed = `![[Screenshots/${name}]]`;
+  await app.vault.process(note, text => {
+    const lines = text.replace(/\s+$/, '').split('\n');
+    const at = lines.findIndex(l => /^##\s+Screenshots\s*$/.test(l));
+    if (at < 0) return [...lines, '', '## Screenshots', '', embed, ''].join('\n');
+    let end = lines.findIndex((l, i) => i > at && /^#{1,2}\s/.test(l));
+    if (end < 0) end = lines.length;
+    lines.splice(end, 0, '', embed, ...(end < lines.length ? [''] : []));
+    return lines.join('\n') + '\n';
+  });
+}
+
 export interface PagesActions {
   // a note was picked in the list: show it on the map too
   onPick: (index: number) => void;
@@ -180,6 +228,7 @@ export class PagesPanel {
   private readonly picker: HTMLSelectElement;
   private readonly body: HTMLElement;
   private renderer: Component | null = null;
+  private shots = new Set<ShotOverlay>();
 
   constructor(host: HTMLElement, private readonly app: App, private readonly actions: PagesActions, listen: Listen) {
     this.el = host.createDiv({cls: 'sbbh-pages', attr: {role: 'dialog', 'aria-label': 'Pages'}});
@@ -200,6 +249,12 @@ export class PagesPanel {
     this.body = this.el.createDiv({cls: 'sbbh-pages-body'});
   }
 
+  setSearch(query: string): void {
+    this.search.value = query;
+    this.current = null;
+    this.render();
+  }
+
   focusSearch(): void {
     this.search.focus();
     this.search.select();
@@ -209,12 +264,14 @@ export class PagesPanel {
     this.graph = graph;
     this.isOpen = true;
     this.el.show();
+    this.el.doc.addEventListener('paste', this.onPaste);
     this.show(index);
   }
 
   close(): void {
     this.isOpen = false;
     this.el.hide();
+    this.el.doc.removeEventListener('paste', this.onPaste);
     this.unloadRenderer();
   }
 
@@ -229,9 +286,75 @@ export class PagesPanel {
     this.render();
   }
 
+  private readonly onPaste = (event: ClipboardEvent): void => {
+    if (!this.isOpen || this.current === null) return;
+    const item = [...event.clipboardData?.items ?? []].find(i => i.kind === 'file' && i.type.startsWith('image/'));
+    const blob = item?.getAsFile();
+    if (!blob) return;
+    event.preventDefault();
+    void this.saveImage(blob);
+  };
+
+  // Save an image for the note on show, then redraw the panel so it appears.
+  private async saveImage(blob: Blob): Promise<void> {
+    const node = this.current === null ? null : this.graph?.nodes[this.current] ?? null;
+    const file = node ? this.app.vault.getFileByPath(node.path) : null;
+    if (!file) return;
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png';
+    try {
+      await addScreenshot(this.app, file, await blob.arrayBuffer(), ext);
+      new Notice('Screenshot added to ' + file.basename);
+      if (this.isOpen && this.current !== null && this.graph?.nodes[this.current]?.path === file.path) this.render();
+    } catch (error) {
+      new Notice('Could not save screenshot: ' + (error instanceof Error ? error.message : String(error)));
+    }
+  }
+
   private unloadRenderer(): void {
     this.renderer?.unload();
     this.renderer = null;
+    for (const shot of this.shots) shot.destroy();
+    this.shots.clear();
+  }
+
+  // A sidecar changed on disk (an agent annotated, or one was deleted): redraw every copy of that screenshot.
+  onSidecar(path: string): void {
+    if (!path.endsWith(SIDECAR)) return;
+    const image = path.slice(0, -SIDECAR.length);
+    for (const shot of [...this.shots]) {
+      if (!shot.wrap.isConnected) { shot.destroy(); this.shots.delete(shot); continue; }
+      if (shot.image === image) void readSidecar(this.app, image).then(items => shot.setItems(items));
+    }
+  }
+
+  // Vault path of a rendered image, or null for external images.
+  private imagePath(img: HTMLImageElement, from: string): string | null {
+    const embed = img.closest('.internal-embed')?.getAttribute('src') ?? img.getAttribute('src') ?? '';
+    if (!embed || /^(https?|data):/.test(embed)) return null;
+    const link = decodeURIComponent(embed.split('#')[0] ?? '');
+    return this.app.metadataCache.getFirstLinkpathDest(link, from)?.path ?? null;
+  }
+
+  private track(shot: ShotOverlay): void {
+    this.shots.add(shot);
+    void readSidecar(this.app, shot.image).then(items => shot.setItems(items));
+  }
+
+  private openLightbox(img: HTMLImageElement, image: string | null): void {
+    const box = (this.el.parentElement ?? this.el).createDiv({cls: 'sbbh-lightbox'});
+    const wrap = box.createDiv();
+    const big = wrap.createEl('img', {attr: {src: img.currentSrc || img.src, alt: img.alt}});
+    let shot: ShotOverlay | null = null;
+    if (image) {
+      shot = new ShotOverlay(wrap, big, image);
+      const list = box.createDiv({cls: 'sbbh-ann-list'});
+      list.addEventListener('click', event => event.stopPropagation());
+      shot.attachList(list, id => {
+        void removeItem(this.app, image, id).then(items => { for (const s of this.shots) if (s.image === image) s.setItems(items); }, () => undefined);
+      });
+      this.track(shot);
+    }
+    box.addEventListener('click', () => { if (shot) { shot.destroy(); this.shots.delete(shot); } box.remove(); });
   }
 
   private render(): void {
@@ -240,7 +363,7 @@ export class PagesPanel {
     const nodes = graph.nodes;
     const query = this.search.value.trim().toLowerCase();
     const list = nodes.map((node, i) => i)
-      .filter(i => !query || (nodes[i]?.title.toLowerCase().includes(query) ?? false))
+      .filter(i => !query || (nodes[i]?.title.toLowerCase().includes(query) ?? false) || (query.startsWith('#') && this.tagsOf(nodes[i]).some(t => t.includes(query))))
       .sort((a, b) => (nodes[a]?.title ?? '').localeCompare(nodes[b]?.title ?? ''));
     this.picker.empty();
     this.picker.createEl('option', {text: list.length ? `${list.length} page${list.length === 1 ? '' : 's'}` : 'No matching pages', value: '-1'});
@@ -251,6 +374,20 @@ export class PagesPanel {
     const node = this.current === null ? null : nodes[this.current] ?? null;
     if (!node) { this.renderList(list.slice(0, 60)); return; }
     void this.renderNote(node);
+  }
+
+  // Real and derived tags of a note, with the leading #.
+  private tagsOf(node: MapNode | undefined): string[] {
+    const file = node ? this.app.vault.getFileByPath(node.path) : null;
+    return file ? tagsFor(this.app, file) : [];
+  }
+
+  // Filter the list by a tag, as if it was typed into search.
+  searchTag(tag: string): void {
+    this.search.value = tag;
+    this.current = null;
+    this.render();
+    this.search.focus();
   }
 
   private renderList(indexes: number[]): void {
@@ -272,6 +409,22 @@ export class PagesPanel {
     this.body.createSpan({cls: 'sbbh-pages-kicker', text: kicker});
     this.body.createEl('h2', {cls: 'sbbh-pages-title', text: node.title});
     if (node.modified) this.body.createDiv({cls: 'sbbh-pages-meta', text: 'Updated ' + new Date(node.modified).toISOString().slice(0, 10)});
+    const tags = file ? tagsDetailed(this.app, file) : [];
+    if (tags.length) {
+      const row = this.body.createDiv({cls: 'sbbh-pages-tags'});
+      for (const {tag, auto} of tags) {
+        const chip = row.createEl('button', {cls: 'sbbh-pages-tag', text: tag, attr: {type: 'button'}});
+        if (auto) chip.addClass('sbbh-tag-auto');
+        chip.addEventListener('click', () => this.searchTag(tag));
+      }
+    }
+    const add = this.body.createEl('button', {cls: 'sbbh-pages-open sbbh-pages-addshot', text: 'Add screenshot', attr: {type: 'button'}});
+    const picker = this.body.createEl('input', {cls: 'sbbh-hidden', attr: {type: 'file', accept: 'image/png,image/jpeg,image/webp'}});
+    add.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const picked = picker.files?.[0];
+      if (picked) void this.saveImage(picked);
+    });
     const open = this.body.createEl('button', {cls: 'sbbh-pages-open', text: 'Open file ↗', attr: {type: 'button'}});
     open.addEventListener('click', () => { if (file) void this.app.workspace.getLeaf('tab').openFile(file); });
     const content = this.body.createDiv({cls: 'sbbh-pages-content markdown-rendered'});
@@ -281,6 +434,21 @@ export class PagesPanel {
     component.load();
     this.renderer = component;
     await MarkdownRenderer.render(this.app, text, content, file.path, component);
+    // Screenshots open full size over the map; agent annotations are drawn on top of them.
+    content.querySelectorAll('img').forEach(img => {
+      img.addClass('sbbh-shot');
+      const image = this.imagePath(img, file.path);
+      if (image) {
+        const wrap = createDiv();
+        img.before(wrap);
+        wrap.appendChild(img);
+        this.track(new ShotOverlay(wrap, img, image));
+      }
+      img.addEventListener('click', event => {
+        event.preventDefault();
+        this.openLightbox(img, image);
+      });
+    });
     // Internal links inside the preview open the linked note on the map.
     content.querySelectorAll('a.internal-link').forEach(link => link.addEventListener('click', event => {
       event.preventDefault();

@@ -1,12 +1,16 @@
 import { hideDashboardTip, renderHomeDashboard, type DashboardElements } from '../src/dashboard.js';
 import type { MapGraph } from '../src/blackhole.js';
-import { setIcon } from 'obsidian';
+import { setIcon, type App } from 'obsidian';
+import { tagsDetailed } from './note-tags';
+import { latestImages, showLightbox } from './overlays';
 import { ColorPicker } from './color-picker';
 
 export interface DashboardActions {
   onGroup: (name: string) => void;
   onNote: (index: number) => void;
   onClose: () => void;
+  // a tag chip was clicked: filter the map and pages by it
+  onTag: (tag: string) => void;
   // the saved chart color, or null for the theme accent
   getColor: () => string | null;
   saveColor: (color: string | null) => void;
@@ -26,52 +30,36 @@ export class DashboardPanel {
   private readonly results: HTMLElement;
   private readonly recentEl: HTMLElement;
   private readonly changedEl: HTMLElement;
-  private readonly showTab: (name: 'search' | 'overview' | 'recent') => void;
+  private readonly shotsEl: HTMLElement;
+  private readonly host: HTMLElement;
 
-  constructor(host: HTMLElement, private readonly actions: DashboardActions,
+  constructor(host: HTMLElement, private readonly app: App, private readonly actions: DashboardActions,
     registerDomEvent: (el: HTMLElement, type: string, callback: (event: Event) => void) => void) {
+    this.host = host;
     const panel = host.createDiv({cls: 'sbbh-dash', attr: {role: 'dialog', 'aria-label': 'Home dashboard'}});
     panel.hide();
-    // Segmented tabs like the reference: Search, Overview, Recent, then palette and close.
     const top = panel.createDiv({cls: 'sbbh-dash-top'});
-    const tabs = top.createDiv({cls: 'sbbh-dash-tabs', attr: {role: 'tablist'}});
+    const title = top.createEl('h2', {text: 'Home'});
+    const date = title.createSpan({cls: 'sbbh-dash-date'});
     const buttons = top.createDiv({cls: 'sbbh-dash-actions'});
     // Quiet palette button: opens the chart color picker.
     const palette = buttons.createEl('button', {cls: 'clickable-icon sbbh-dash-palette', attr: {type: 'button', 'aria-label': 'Chart color'}});
     setIcon(palette, 'palette');
     const close = buttons.createEl('button', {cls: 'sbbh-dash-close', text: '×', attr: {type: 'button', 'aria-label': 'Close Home'}});
     registerDomEvent(close, 'click', () => actions.onClose());
-    const date = panel.createDiv({cls: 'sbbh-dash-date'});
-    const panes = {
-      search: panel.createDiv({cls: 'sbbh-dash-pane', attr: {role: 'tabpanel'}}),
-      overview: panel.createDiv({cls: 'sbbh-dash-pane', attr: {role: 'tabpanel'}}),
-      recent: panel.createDiv({cls: 'sbbh-dash-pane', attr: {role: 'tabpanel'}}),
-    };
-    const tabButtons: HTMLElement[] = [];
-    const showTab = (name: keyof typeof panes) => {
-      for (const key of Object.keys(panes) as (keyof typeof panes)[]) panes[key].toggleClass('is-active', key === name);
-      tabButtons.forEach(button => { const on = button.dataset.tab === name; button.toggleClass('is-active', on); button.setAttribute('aria-selected', String(on)); });
-      if (name === 'search') window.setTimeout(() => this.search.focus(), 0);
-    };
-    for (const [name, label] of [['search', 'Search'], ['overview', 'Overview'], ['recent', 'Recent']] as const) {
-      const button = tabs.createEl('button', {cls: 'sbbh-dash-tab', text: label, attr: {type: 'button', role: 'tab', 'data-tab': name}});
-      tabButtons.push(button);
-      registerDomEvent(button, 'click', () => showTab(name));
-    }
-    this.showTab = showTab;
     // Search every note by title; Enter or click opens the first match.
-    const searchWrap = panes.search.createDiv({cls: 'sbbh-dash-search'});
+    const searchWrap = panel.createDiv({cls: 'sbbh-dash-search'});
     setIcon(searchWrap.createSpan({cls: 'sbbh-dash-search-icon'}), 'search');
     this.search = searchWrap.createEl('input', {attr: {type: 'search', placeholder: 'Search every page…', 'aria-label': 'Search notes', spellcheck: 'false'}});
-    this.results = panes.search.createDiv({cls: 'sbbh-dash-results'});
+    this.results = searchWrap.createDiv({cls: 'sbbh-dash-results'});
     this.results.hide();
     registerDomEvent(this.search, 'input', () => this.renderResults());
     registerDomEvent(this.search, 'keydown', event => {
       const key = (event as KeyboardEvent).key;
       if (key === 'Enter') { const first = this.matches()[0]; if (first !== undefined) actions.onNote(first); }
     });
-    const kpis = panes.overview.createDiv({cls: 'kpis'});
-    const grid = panes.overview.createDiv({cls: 'dash-grid'});
+    const kpis = panel.createDiv({cls: 'kpis'});
+    const grid = panel.createDiv({cls: 'dash-grid'});
     const card = (heading: string, sub: string, cls: string) => {
       const section = grid.createEl('section', {cls: 'chart-card'});
       section.createEl('h3', {text: heading});
@@ -81,7 +69,7 @@ export class DashboardPanel {
     const activity = card('Notes updated', 'Per day, last 30 days', 'chart');
     const groups = card('Ideas by group', 'Headings per group · select to fly there', 'bar-list');
     const connected = card('Most connected notes', 'Links to other notes · select to open', 'bar-list');
-    const lists = panes.recent.createDiv({cls: 'sbbh-dash-lists'});
+    const lists = panel.createDiv({cls: 'sbbh-dash-lists'});
     const listCard = (heading: string) => {
       const section = lists.createEl('section', {cls: 'sbbh-dash-listcard'});
       section.createEl('h4', {text: heading});
@@ -89,7 +77,8 @@ export class DashboardPanel {
     };
     this.recentEl = listCard('Recent activity');
     this.changedEl = listCard('Newest session summaries');
-    showTab('overview');
+    this.shotsEl = listCard('Screenshots');
+    this.shotsEl.addClass('sbbh-dash-shots');
     const tip = panel.createDiv({cls: 'sbbh-dash-tip', attr: {role: 'tooltip'}});
     tip.hidden = true;
     this.els = {panel, date, kpis, activity, groups, connected, tip};
@@ -131,7 +120,6 @@ export class DashboardPanel {
     this.els.panel.show();
     this.els.panel.scrollTop = 0;
     this.search.value = '';
-    this.showTab('overview');
     const reduced = this.els.panel.win.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.render(!reduced);
   }
@@ -164,7 +152,22 @@ export class DashboardPanel {
       const changed = nodes.map((node, i) => i).sort((a, b) => (nodes[b]?.modified ?? 0) - (nodes[a]?.modified ?? 0)).slice(0, 6);
       this.fillRows(this.changedEl, changed, i => 'Changed ' + this.ago(nodes[i]?.modified ?? 0), 'No notes yet.');
     }
+    this.renderShots();
     this.renderResults();
+  }
+
+  // Latest 6 images in the vault as thumbnails; click opens the lightbox with annotations.
+  private renderShots(): void {
+    const el = this.shotsEl;
+    el.empty();
+    const files = latestImages(this.app, 6);
+    if (!files.length) { el.createEl('p', {cls: 'sbbh-dash-empty', text: 'No screenshots yet. Open a note on the map and paste one.'}); return; }
+    for (const file of files) {
+      const src = this.app.vault.getResourcePath(file);
+      const thumb = el.createEl('button', {cls: 'sbbh-dash-shot', attr: {type: 'button', 'aria-label': file.basename}});
+      thumb.createEl('img', {attr: {src, alt: file.basename, loading: 'lazy'}});
+      thumb.addEventListener('click', () => showLightbox(this.app, this.host, src, file.basename, file.path));
+    }
   }
 
   // One row per note: title, then a quiet line with what happened and its group.
@@ -177,6 +180,16 @@ export class DashboardPanel {
       const row = el.createEl('button', {cls: 'sbbh-dash-row', attr: {type: 'button'}});
       row.createSpan({cls: 'sbbh-dash-row-title', text: node.title});
       row.createSpan({cls: 'sbbh-dash-row-sub', text: `${what(i)} · ${node.region}`});
+      const file = this.app.vault.getFileByPath(node.path);
+      const tags = file ? tagsDetailed(this.app, file).slice(0, 3) : [];
+      if (tags.length) {
+        const chips = row.createDiv({cls: 'sbbh-dash-row-tags'});
+        for (const {tag, auto} of tags) {
+          const chip = chips.createSpan({cls: 'sbbh-pages-tag', text: tag, attr: {role: 'button', tabindex: '0'}});
+          if (auto) chip.addClass('sbbh-tag-auto');
+          chip.addEventListener('click', event => { event.stopPropagation(); this.actions.onTag(tag); });
+        }
+      }
       row.addEventListener('click', () => this.actions.onNote(i));
     }
   }
