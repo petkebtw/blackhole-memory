@@ -1,7 +1,7 @@
 import { Notice, Plugin, TFile } from 'obsidian';
 import { AgentActivity } from './agent-activity';
 import { readSidecar, selfWrites, SIDECAR } from './annotations';
-import { BlackHoleSettingTab, DEFAULT_SETTINGS, type BlackHoleSettings } from './settings';
+import { BlackHoleSettingTab, DEFAULT_OFF_FEATURES, DEFAULT_SETTINGS, LOOK_VERSION, type BlackHoleSettings } from './settings';
 import { BlackHoleView, VIEW_TYPE } from './view';
 
 export default class BlackHolePlugin extends Plugin {
@@ -47,6 +47,12 @@ export default class BlackHolePlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const saved = (await this.loadData()) as Partial<BlackHoleSettings> | null;
     this.settings = {...DEFAULT_SETTINGS, ...saved};
+    if (saved && (saved.lookVersion ?? 0) < LOOK_VERSION) {
+      // one-time move to the new default look (older saved settings had every effect on)
+      this.settings.disabledFeatures = [...DEFAULT_OFF_FEATURES];
+      this.settings.lookVersion = LOOK_VERSION;
+      await this.saveData(this.settings);
+    }
   }
 
   async saveSettings(): Promise<void> {

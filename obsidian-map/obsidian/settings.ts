@@ -20,7 +20,70 @@ export interface BlackHoleSettings {
   theme: string;
   // notices and a status bar item when agents use the second brain
   showAgentNotifications: boolean;
+  // bumped when the default look changes; older saved settings get the new default effects once
+  lookVersion: number;
 }
+
+// The calm default look: these effects start off. Turn any back on in Settings > Black Hole.
+export const DEFAULT_OFF_FEATURES: string[] = [
+  'kerr-spin',
+  'cross-horizon',
+  'accretion-flares',
+  'jets',
+  'wormholes',
+  'hyperspace',
+  'gw-ripples',
+  'supernova',
+  'loupe',
+  'filmic',
+  'zero-banding',
+  'focus-pull',
+  'iris-open',
+  'star-card-morph',
+  'occultation-flash',
+  'light-echo',
+  'living-type',
+  'big-bang',
+  'proper-time-zoom',
+  'stellar-nurseries',
+  'hawking-evaporation',
+  'prompt-size',
+  'doppler-momentum',
+  'session-flyby',
+  'ambient-cinema',
+  'galaxy-merger',
+  'resume-beacon',
+  'open-resolution',
+  'session-arcs',
+  'recurring-problems',
+  'verification-debt',
+  'decision-reversals',
+  'cold-projects',
+  'tool-constellations',
+  'next-best',
+  'circadian-ring',
+  'open-infall',
+  'spaghettification',
+  'decision-wells',
+  'ghost-links',
+  'lagrange-bridges',
+  'named-constellations',
+  'tidal-locking',
+  'recentre-gravity',
+  'stand-on-star',
+  'pulsar-sonification',
+  'spatial-score',
+  'cursor-mass',
+  'magnetic-cursor',
+  'arc-flights',
+  'keyboard-controls',
+  'rubber-band-zoom',
+  'pinch-zoom',
+  'spectral-barcode',
+  'atlas-plate',
+];
+
+export const LOOK_VERSION = 1;
 
 export const DEFAULT_SETTINGS: BlackHoleSettings = {
   clusterMode: 'auto',
@@ -30,9 +93,10 @@ export const DEFAULT_SETTINGS: BlackHoleSettings = {
   chartColor: '',
   ownerName: '',
   lastVisit: 0,
-  disabledFeatures: [],
+  disabledFeatures: [...DEFAULT_OFF_FEATURES],
   theme: 'default',
   showAgentNotifications: true,
+  lookVersion: LOOK_VERSION,
 };
 
 const MODE_NAMES: Record<ClusterMode, string> = {
