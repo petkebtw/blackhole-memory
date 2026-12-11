@@ -479,8 +479,6 @@ ALLOW: dict = {
     'false': v_spec(S(pos='none')),
     'find': v_find,
     'git': v_git,
-    'python3': v_python,
-    'python': v_python,
     'ruff': v_ruff,
     'tsc': v_tsc,
     'mkdir': v_mkdir,
@@ -491,7 +489,7 @@ ALLOW: dict = {
 # Commands that only read stdin or print: allowed as 2nd/3rd stage of a pipe. Writers and runners stay single.
 PIPE_STAGE = {'head', 'tail', 'wc', 'sort', 'uniq', 'grep', 'cut', 'tr'}
 WRITERS = {'mkdir', 'touch', 'cp', 'mv'}
-RUNNERS = {'python3', 'python', 'ruff', 'tsc'}  # static checks only; anything that runs repo code (pytest, npm, make, cargo, go, eslint) always asks
+RUNNERS = {'ruff', 'tsc'}  # static checks only; anything that runs repo code (python, pytest, npm, make, cargo, go, eslint) always asks
 
 
 def _tokenize(stage: str) -> list[str]:
