@@ -4,7 +4,8 @@
 #   --minimal   plugin only
 #   --all       plugin + companions + caveman (terse reply style)
 #   --demo      also write a sample vault so you can try it without history
-#   --obsidian PATH  also install the Obsidian plugins into that vault (needs node 18+). The memory vault always gets them.
+#   --obsidian PATH  also install the Obsidian plugins into that vault (needs node 18+). The memory vault always gets them,
+#                    and becomes the vault Obsidian opens at launch. Plugin files are overwritten on every run.
 #   --no-obsidian    skip the Obsidian plugins
 #   --local          install Ollama and pull a local model (about 18 GB), for the Ask chat and `delegate local`
 #   --model NAME     model for --local (default qwen3:30b-a3b-instruct-2507-q4_K_M)
@@ -35,7 +36,7 @@ while [ $# -gt 0 ]; do
     --all) MODE=all ;;
     --demo) DEMO=1 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) die "unknown option: $a" ;;
   esac
 done
@@ -126,7 +127,46 @@ for i in ("second-brain-black-hole", "blackhole-brain-panel"):
         cur.append(i)
 json.dump(cur, open(p, "w"), indent=2)
 PY
-  say "Obsidian plugins installed in $v"
+  say "Obsidian plugins installed (overwritten with this version) in $v"
+}
+
+set_default_vault() {   # set_default_vault <vault>: register it with Obsidian and make it the one that opens at launch
+  local v; v="$(cd "$1" && pwd)"
+  if pgrep -x obsidian >/dev/null 2>&1 || pgrep -x Obsidian >/dev/null 2>&1; then
+    warn "Obsidian is running and rewrites its settings on exit. Close it fully and re-run, or the default vault will not stick."
+  fi
+  python3 - "$v" <<'PY'
+import hashlib, json, os, sys
+vault = sys.argv[1]
+home = os.path.expanduser("~")
+cands = [
+    os.path.join(home, ".config/obsidian/obsidian.json"),
+    os.path.join(home, ".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json"),
+    os.path.join(home, "snap/obsidian/current/.config/obsidian/obsidian.json"),
+    os.path.join(home, "Library/Application Support/obsidian/obsidian.json"),
+]
+found = [c for c in cands if os.path.exists(c)]
+if not found:  # Obsidian never started yet: create the native one
+    found = [cands[3] if sys.platform == "darwin" else cands[0]]
+    os.makedirs(os.path.dirname(found[0]), exist_ok=True)
+for path in found:
+    try:
+        cfg = json.load(open(path))
+    except (OSError, ValueError):
+        cfg = {}
+    vaults = cfg.setdefault("vaults", {})
+    vid = next((k for k, x in vaults.items() if x.get("path") == vault), None)
+    if vid is None:
+        vid = hashlib.sha1(vault.encode()).hexdigest()[:16]
+        vaults[vid] = {"path": vault, "ts": 0}
+    import time
+    for k, x in vaults.items():
+        x.pop("open", None)
+    vaults[vid]["open"] = True
+    vaults[vid]["ts"] = int(time.time() * 1000)
+    json.dump(cfg, open(path, "w"), separators=(",", ":"))
+    print("default vault set in " + path)
+PY
 }
 
 if [ "$NO_OBS" = 0 ]; then
@@ -139,6 +179,7 @@ if [ "$NO_OBS" = 0 ]; then
     fi
     if [ -n "$ROOT" ]; then
       for v in "$VAULT" "${OBS[@]:-}"; do [ -n "$v" ] && install_obsidian "$v" "$ROOT"; done
+      set_default_vault "$VAULT" || warn "could not set the default Obsidian vault"
     fi
   else
     warn "could not get the Obsidian plugin sources, skipping them"
