@@ -90,7 +90,7 @@ export const DEFAULT_SETTINGS: BlackHoleSettings = {
   maxNotes: 500,
   excludedFolders: [],
   showUnlinked: true,
-  chartColor: '',
+  chartColor: '#ff9400',
   ownerName: '',
   lastVisit: 0,
   disabledFeatures: [...DEFAULT_OFF_FEATURES],

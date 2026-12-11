@@ -130,6 +130,17 @@ for i in ("second-brain-black-hole", "blackhole-brain-panel"):
         cur.append(i)
 json.dump(cur, open(p, "w"), indent=2)
 PY
+  # Same look as the author's vault: write look.json over the visual settings. Other keys (lastVisit, ownerName, ...) are kept.
+  python3 - "$v/.obsidian/plugins/second-brain-black-hole/data.json" "$root/obsidian-map/look.json" <<'PY'
+import json, os, sys
+p, look = sys.argv[1], sys.argv[2]
+try:
+    cur = json.load(open(p)) if os.path.exists(p) else {}
+except ValueError:
+    cur = {}
+cur.update(json.load(open(look)))
+json.dump(cur, open(p, "w"), indent=2)
+PY
   say "Obsidian plugins installed (overwritten with this version) in $v"
 }
 
