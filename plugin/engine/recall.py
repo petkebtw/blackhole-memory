@@ -90,12 +90,13 @@ def load_notes() -> list[dict]:
         sec = sections(body)
         summary = ' '.join(sec.get('summary', [])).strip()
         decisions, did, opened = bullets(sec.get('decisions', [])), bullets(sec.get('what we did', [])), bullets(sec.get('open', []))
+        facts = bullets(sec.get('key facts', []))
         title = str(front.get('title', path.stem)).removeprefix('Record: ')
         files = {f.strip('`').replace('~/', '') for f in bullets(sec.get('files changed', [])) if f.startswith('`')}
         notes.append({
             'files': files, 'path': path, 'rel': path.relative_to(bs.VAULT).as_posix(), 'title': title, 'project': front.get('project', ''),
             'day': str(front.get('started', ''))[:10], 'topics': front.get('topics') or [], 'summary': summary,
-            'decisions': decisions, 'open': opened, 'did': did,
+            'decisions': decisions, 'open': opened, 'did': did, 'facts': facts,
             'ended': str(front.get('ended', '')),
         })
     return notes
@@ -113,6 +114,8 @@ def digest(note: dict, chars: int) -> str:
         parts.append('Decided: ' + note['decisions'][0])
     if note['open']:
         parts.append('Open: ' + note['open'][0])
+    if note.get('facts'):
+        parts.append('Facts: ' + '; '.join(note['facts'][:4]))
     text = ' '.join(parts)
     if len(text) > chars:
         text = text[:chars].rsplit(' ', 1)[0] + '…'
@@ -133,6 +136,8 @@ def rank(query: str, notes: list[dict], project: str | None = None, strict: bool
             weighted[w] = max(weighted.get(w, 0), 2.0)
         for w in tokens(' '.join([n['summary']] + n['did'])):
             weighted[w] = max(weighted.get(w, 0), 1.0)
+        for w in tokens(' '.join(n.get('facts', []))):
+            weighted[w] = max(weighted.get(w, 0), 2.0)
         for w in tokens(' '.join(n['decisions'] + n['open'])):
             weighted[w] = max(weighted.get(w, 0), 3.0 if why else 2.0)
         docs.append(weighted)
@@ -197,7 +202,7 @@ def correct(query: str, notes: list[dict]) -> str:
     import difflib
     vocab = set()
     for n in notes:
-        vocab.update(tokens(' '.join([n['title'], *n['topics'], n['summary'], *n['did'], *n['decisions'], *n['open']])))
+        vocab.update(tokens(' '.join([n['title'], *n['topics'], n['summary'], *n['did'], *n['decisions'], *n.get('facts', []), *n['open']])))
     out = []
     for w in re.findall(r'[A-Za-z0-9_.-]+', query):
         t = tokens(w)
@@ -266,7 +271,7 @@ def cmd_get(args) -> None:
         print((bs.VAULT / row['rel']).read_text())
     elif note:
         print(digest(note, args.chars))
-        for key, label in (('decisions', 'Decisions'), ('open', 'Open')):
+        for key, label in (('decisions', 'Decisions'), ('facts', 'Fact'), ('open', 'Open')):
             for item in note[key][:5]:
                 print(f'  {label}: {item}')
 
@@ -348,7 +353,7 @@ def hook_start() -> None:
         cur = next((n for n in notes if str(n['path']) == mine), None)
         if cur:
             lines.append(f'This session so far ({cur["title"]}): ' + cur['summary'][:500])
-            lines += ['Decided: ' + d[:200] for d in cur['decisions'][:4]] + ['Open: ' + o[:200] for o in cur['open'][:4]]
+            lines += ['Decided: ' + d[:200] for d in cur['decisions'][:4]] + ['Fact: ' + f[:200] for f in cur.get('facts', [])[:8]] + ['Open: ' + o[:200] for o in cur['open'][:4]]
     try:
         import insights
         import subprocess

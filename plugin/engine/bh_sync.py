@@ -340,6 +340,7 @@ Return ONLY a JSON object, no code fences, with these keys:
  "did": ["what was done, one item per concrete outcome (3-8 items)"],
  "how": ["how it was done: approach, tools, techniques, notable commands (2-6 items)"],
  "decisions": ["decisions made and why (0-5 items)"],
+ "facts": ["key facts worth remembering later, one per item (0-10): exact hardware and product models, part numbers, software names and versions, hostnames, device or user names, IP addresses, URLs, prices, dates and settings that were chosen. Write each as a full phrase, such as 'Laptop: Dell Inspiron 15 3543' or 'Printer: Brother DCP-L3560CDW'. Never include passwords, keys, tokens or other secrets"],
  "problems": ["problems hit and how they were solved or left (0-5 items)"],
  "open": ["what is still open or next (0-4 items)"],
  "topics": ["2-4 broad, reusable topic names in Title Case. Reuse an existing topic when one fits: {known}"]
@@ -500,6 +501,7 @@ def write_note(info: dict, data: dict, reason: str) -> Path:
     body += section('What we did', as_list(data.get('did')))
     body += section('How', as_list(data.get('how')))
     body += section('Decisions', as_list(data.get('decisions')))
+    body += section('Key facts', as_list(data.get('facts')))
     body += section('Problems', as_list(data.get('problems')))
     body += section('Open', as_list(data.get('open')))
     body += section('Files changed', shown_files)
