@@ -15,8 +15,7 @@ ROOTS = [CWD]
 
 SAFE = [
     'ls', 'ls -la', 'cat README.md', 'rg foo', 'rg -n "foo bar" plugin', 'git status', 'git status -sb', 'git diff', 'git log --oneline -5',
-    'git diff HEAD~1..HEAD', 'pytest -q', 'python3 -m py_compile plugin/engine/auto_allow.py', 'npm test', 'npm run build',
-    'make build', 'cat README.md | wc -l', 'ls 2>&1', 'rg foo 2>&1 | head', 'cargo build --release', 'cargo test', 'git branch',
+    'git diff HEAD~1..HEAD', 'python3 -m py_compile plugin/engine/auto_allow.py', 'cat README.md | wc -l', 'ls 2>&1', 'rg foo 2>&1 | head', 'git branch',
     'git remote -v', 'pwd', 'head -5 README.md', 'grep -n "foo" README.md',
 ]
 RISKY = [
@@ -38,7 +37,7 @@ RISKY = [
 
 
 # Not dangerous, but not on the list: they must ask (fail closed).
-ASK = ['rm out.txt', 'echo hi > out.txt', 'python3 -c "print(1)"', 'sed -i s/a/b/ file.txt', 'curl -s http://localhost:8000/health',
+ASK = ['pytest -q', 'npm test', 'make build', 'cargo test', 'rg --files /etc', 'rm out.txt', 'echo hi > out.txt', 'python3 -c "print(1)"', 'sed -i s/a/b/ file.txt', 'curl -s http://localhost:8000/health',
        'chmod +x run.sh', 'FOO=1 pytest -q', 'timeout 10 pytest -q', "awk '{print $1}' file.txt", 'pip list', 'git commit -m x',
        'git checkout -b feature', 'cd plugin && ls', 'ls /tmp']
 

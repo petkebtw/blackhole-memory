@@ -239,6 +239,10 @@ GIT_BAD_CONFIG = re.compile(
     r'\bprocess\b|^\s*\[\s*alias|^\s*\[\s*include|\[\s*url|proxy|\bexec\b|\bcmd\b|\btool\b|\bdriver\b', re.I | re.M)
 
 
+# Global/system config: only settings that make read-only git commands run a program.
+GIT_BAD_GLOBAL = re.compile(r'fsmonitor|pager|external|textconv|sshcommand|hookspath|editor|askpass|\bsmudge\b|\bclean\b|\bprocess\b', re.I)
+
+
 def _git_dir_config(cwd: str) -> str | None:
     d = cwd
     while True:
@@ -283,12 +287,19 @@ def v_git(args, ctx, st):
     if cfg is None:
         raise Refuse('git: .git is a file (worktree), cannot vouch for its config')
     if cfg:
-        try:
-            with open(cfg, errors='replace') as f:
-                if GIT_BAD_CONFIG.search(f.read()):
-                    raise Refuse('git: repo config defines commands (pager, fsmonitor, alias, ...)')
-        except OSError:
-            pass
+        gdir = os.path.dirname(cfg)
+        if os.path.exists(os.path.join(gdir, 'commondir')):
+            raise Refuse('git: shared git dir (worktree), cannot vouch for its config')
+        home = os.path.expanduser('~')
+        for f in (cfg, os.path.join(gdir, 'config.worktree'), os.path.join(home, '.gitconfig'),
+                  os.path.join(home, '.config', 'git', 'config'), '/etc/gitconfig'):
+            bad = GIT_BAD_CONFIG if f in (cfg, os.path.join(gdir, 'config.worktree')) else GIT_BAD_GLOBAL
+            try:
+                with open(f, errors='replace') as fh:
+                    if bad.search(fh.read()):
+                        raise Refuse(f'git: {f} defines commands (pager, fsmonitor, alias, ...)')
+            except OSError:
+                pass
     if sub == 'branch':
         listing = '--list' in rest
         sp = S('-a -r -v -vv --list --show-current --all --remotes --verbose', val={'--contains': 'str', '--merged': 'str', '--no-merged': 'str'},
@@ -326,9 +337,7 @@ def v_pytest(args, ctx, st):
 
 def v_python(args, ctx, st):
     if len(args) < 2 or args[0] != '-m':
-        raise Refuse('python: only -m pytest or -m py_compile')
-    if args[1] == 'pytest':
-        return v_pytest(args[2:], ctx, st)
+        raise Refuse('python: only -m py_compile')
     if args[1] == 'py_compile':
         pos = parse(args[2:], S(pos='paths', min_pos=1), ctx)
         for p in pos:
@@ -440,7 +449,7 @@ ALLOW: dict = {
                      short='ivnclLhHwxFEoqsaI', val={'-m': 'num', '-A': 'num', '-B': 'num', '-C': 'num', '-e': 'pat', '-f': 'path',
                                                       '--color': 'enum:never,auto,always', '--regexp': 'pat', '--max-count': 'num'},
                      pos='pat+paths', pat_flags=frozenset({'-e', '-f', '--regexp'}))),
-    'rg': v_spec(S('--no-heading --files --line-number --ignore-case --smart-case --fixed-strings --word-regexp '
+    'rg': v_spec(S('--no-heading --line-number --ignore-case --smart-case --fixed-strings --word-regexp '
                    '--files-with-matches --count --no-line-number --invert-match --only-matching --with-filename --no-filename',
                    short='nilcwFSsvoHhl', val={'-e': 'pat', '-t': 'str', '-T': 'str', '-A': 'num', '-B': 'num', '-C': 'num',
                                                '-m': 'num', '--max-depth': 'num', '--type': 'str', '--color': 'enum:never,auto,always'},
@@ -470,16 +479,10 @@ ALLOW: dict = {
     'false': v_spec(S(pos='none')),
     'find': v_find,
     'git': v_git,
-    'pytest': v_pytest,
     'python3': v_python,
     'python': v_python,
     'ruff': v_ruff,
-    'eslint': v_eslint,
     'tsc': v_tsc,
-    'npm': v_npm,
-    'cargo': v_cargo,
-    'make': v_make,
-    'go': v_go,
     'mkdir': v_mkdir,
     'touch': v_touch,
     'cp': _cpmv('cp'),
@@ -488,7 +491,7 @@ ALLOW: dict = {
 # Commands that only read stdin or print: allowed as 2nd/3rd stage of a pipe. Writers and runners stay single.
 PIPE_STAGE = {'head', 'tail', 'wc', 'sort', 'uniq', 'grep', 'cut', 'tr'}
 WRITERS = {'mkdir', 'touch', 'cp', 'mv'}
-RUNNERS = {'pytest', 'python3', 'python', 'ruff', 'eslint', 'tsc', 'npm', 'cargo', 'make', 'go'}
+RUNNERS = {'python3', 'python', 'ruff', 'tsc'}  # static checks only; anything that runs repo code (pytest, npm, make, cargo, go, eslint) always asks
 
 
 def _tokenize(stage: str) -> list[str]:
