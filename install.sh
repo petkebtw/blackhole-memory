@@ -107,10 +107,13 @@ done
 
 # Source tree for the Obsidian plugins: a local checkout, the marketplace clone, or a fresh clone.
 src_root() {
-  for r in "$HERE" "$MKT"; do [ -f "$r/obsidian-map/package.json" ] && [ -f "$r/obsidian-panel/main.js" ] && { echo "$r"; return; }; done
+  # A local checkout wins. Otherwise always take a fresh clone: the marketplace clone can be stale (its pull fails silently),
+  # which is how an old Obsidian look kept getting installed. The marketplace clone is only a last resort when offline.
+  [ -n "$HERE" ] && [ -f "$HERE/obsidian-map/package.json" ] && [ -f "$HERE/obsidian-panel/main.js" ] && { echo "$HERE"; return; }
   local t; t="$(mktemp -d)"
-  git clone --depth 1 "https://github.com/$REPO" "$t" >/dev/null 2>&1 || return 1
-  echo "$t"
+  if git clone --depth 1 "https://github.com/$REPO" "$t" >/dev/null 2>&1; then echo "$t"; return; fi
+  [ -f "$MKT/obsidian-map/package.json" ] && [ -f "$MKT/obsidian-panel/main.js" ] && { warn "could not reach GitHub, using the older local copy" >&2; echo "$MKT"; return; }
+  return 1
 }
 
 install_obsidian() {   # install_obsidian <vault> <source root>
@@ -242,5 +245,5 @@ say "done."
 [ "$NO_PLUGIN" = 1 ] || echo "   Restart Claude Code, then try:  /blackhole open"
 echo "   vault: $VAULT   (override with BH_VAULT)"
 echo "   viewer: bh-viewer   then http://127.0.0.1:37778   (chat: the Ask tab, or bh-local in a terminal)"
-[ "$NO_OBS" = 1 ] || echo "   Obsidian: open the vault above, turn off Restricted mode in Settings > Community plugins, then enable the two Blackhole plugins"
+[ "$NO_OBS" = 1 ] || echo "   Obsidian: fully quit and reopen it so the new plugin code loads. Then open the vault above, turn off Restricted mode in Settings > Community plugins, then enable the two Blackhole plugins"
 echo "   Session summaries use 'claude -p --model haiku' in the background. See README, section Cost."
